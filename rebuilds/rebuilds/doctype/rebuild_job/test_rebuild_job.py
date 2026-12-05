@@ -1,0 +1,266 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Rebuild Job tests on the real test DB (ERPNext fixtures): a Guest request (quote, shipping instructions,
+instant reply, alert), the stage Workflow through billing (invoice, payment request, rebuilder payable),
+payment moving the job to Paid, a no-fix unit billing nothing, and an unpriced payable left as a draft."""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import frappe
+from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+from erpnext.tests.utils import ERPNextTestSuite
+from frappe.model.workflow import apply_workflow
+from frappe.utils import flt
+
+from rebuilds import install, stages
+
+TIER_PRICE = 250.0
+RUSH_PRICE = 75.0
+REBUILDER_CUT = 90.0
+BORDER_FEES = 37.5
+CORE_CREDIT = 50.0
+CUSTOMER_EMAIL = "rebuild-customer@example.com"
+ALERT_EMAIL = "rebuild-alerts@example.com"
+SENDER_EMAIL = "rebuild-desk@example.com"
+CANADA = "Canada"
+OTHER_COUNTRY = "United States"
+CANADA_TEXT = "Ship by Canada Post to the shop."
+ELSEWHERE_TEXT = "Ship by courier and mark it as a repair return."
+
+
+def unique(prefix: str) -> str:
+	return f"{prefix} {frappe.generate_hash(length=6)}"
+
+
+def ensure_country(name: str) -> None:
+	if not frappe.db.exists("Country", name):
+		frappe.get_doc({"doctype": "Country", "country_name": name}).insert(ignore_permissions=True)
+
+
+class TestRebuildJob(ERPNextTestSuite):
+	def setUp(self) -> None:
+		self.company = frappe.db.get_value("Company", {}, "name", order_by="creation asc")
+		self.currency = frappe.db.get_value("Company", self.company, "default_currency")
+		for country in (CANADA, OTHER_COUNTRY):
+			ensure_country(country)
+		self.selling = self.price_list("Selling", selling=1)
+		self.buying = self.price_list("Buying", buying=1)
+		self.tier = self.item("Tier 2")
+		self.tier_three = self.item("Tier 3")
+		self.rush = self.item("Rush")
+		self.border = self.item("Border Fees")
+		self.price(self.tier, self.selling, TIER_PRICE)
+		self.price(self.tier_three, self.selling, TIER_PRICE)
+		self.price(self.rush, self.selling, RUSH_PRICE)
+		self.price(self.tier, self.buying, REBUILDER_CUT)
+		self.sender = self.email_account()
+		self.rebuilder = (
+			frappe.get_doc({"doctype": "Supplier", "supplier_name": unique("Rebuilder")})
+			.insert(ignore_permissions=True)
+			.name
+		)
+		reply = frappe.get_doc(
+			{
+				"doctype": "Email Template",
+				"name": unique("Rebuild reply"),
+				"subject": "Your rebuild {{ name }}",
+				"response": "Price {{ quoted_price_text }}. {{ shipping_instructions }}",
+			}
+		).insert(ignore_permissions=True)
+		self.service = frappe.get_doc(
+			{
+				"doctype": "Rebuild Service",
+				"service_name": unique("Rebuilds"),
+				"company": self.company,
+				"email_account": self.sender,
+				"notify_email": ALERT_EMAIL,
+				"selling_price_list": self.selling,
+				"buying_price_list": self.buying,
+				"rush_item": self.rush,
+				"border_fee_item": self.border,
+				"rebuilder": self.rebuilder,
+				"units": [
+					{"unit": "DCC", "item": self.tier},
+					{"unit": "ECS", "item": self.tier_three},
+				],
+				"shipping": [
+					{"country": CANADA, "instructions": CANADA_TEXT},
+					{"instructions": ELSEWHERE_TEXT},
+				],
+				"stage_emails": [{"stage": stages.REQUESTED, "email_template": reply.name}],
+			}
+		).insert(ignore_permissions=True)
+
+	def email_account(self) -> str:
+		"""The outgoing account the service sends from; Frappe refuses to queue mail without one."""
+		existing = frappe.db.get_value("Email Account", {"email_id": SENDER_EMAIL}, "name")
+		if existing:
+			return existing
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Email Account",
+					"email_account_name": unique("Rebuild desk"),
+					"email_id": SENDER_EMAIL,
+					"enable_outgoing": 1,
+					"default_outgoing": 1,
+					"smtp_server": "localhost",
+					"no_smtp_authentication": 1,
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def price_list(self, kind: str, **flags: int) -> str:
+		return (
+			frappe.get_doc(
+				{"doctype": "Price List", "price_list_name": unique(kind), "currency": self.currency, **flags}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def item(self, label: str) -> str:
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Item",
+					"item_code": unique(label),
+					"item_group": "All Item Groups",
+					"stock_uom": "Nos",
+					"is_stock_item": 0,
+					"is_sales_item": 1,
+					"is_purchase_item": 1,
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def price(self, item: str, price_list: str, rate: float) -> None:
+		frappe.get_doc(
+			{"doctype": "Item Price", "item_code": item, "price_list": price_list, "price_list_rate": rate}
+		).insert(ignore_permissions=True)
+
+	def request(self, unit: str = "dcc", rush: int = 1, country: str = OTHER_COUNTRY):
+		"""Submit a request the way a Web Form does for a visitor: as Guest, with permissions ignored."""
+		frappe.set_user("Guest")
+		try:
+			return frappe.get_doc(
+				{
+					"doctype": "Rebuild Job",
+					"service": self.service.name,
+					"unit": unit,
+					"rush": rush,
+					"customer_name": "Test Customer",
+					"email": CUSTOMER_EMAIL,
+					"country": country,
+					"status": stages.PAID,
+					"crm_lead": "forged",
+				}
+			).insert(ignore_permissions=True)
+		finally:
+			frappe.set_user("Administrator")
+
+	def move(self, job: str, *actions: str):
+		# ERPNext's Payment Request attaches the invoice PDF, rendered by headless Chromium, which can't start
+		# in the rootless test container. The PDF is ERPNext's, not this app's, so its render is stubbed here.
+		with patch("frappe.attach_print", return_value={"fname": "invoice.pdf", "fcontent": b"%PDF-1.4"}):
+			for action in actions:
+				apply_workflow(frappe.get_doc("Rebuild Job", job), action)
+		return frappe.get_doc("Rebuild Job", job)
+
+	def queued_to(self, recipient: str, reference: str | None = None) -> list[str]:
+		filters = {"recipient": recipient}
+		parents = frappe.get_all("Email Queue Recipient", filters=filters, pluck="parent")
+		if reference:
+			parents = frappe.get_all(
+				"Email Queue", filters={"name": ["in", parents], "reference_name": reference}, pluck="name"
+			)
+		return parents
+
+	def test_stage_options_match_the_stage_table(self):
+		for doctype, field in (("Rebuild Job", "status"), ("Rebuild Stage Email", "stage")):
+			options = frappe.get_meta(doctype).get_field(field).options.split("\n")
+			self.assertEqual(tuple(options), stages.STATES, doctype)
+
+	def test_workflow_is_installed_from_the_stage_table(self):
+		workflow = frappe.get_doc("Workflow", install.WORKFLOW)
+		self.assertEqual(workflow.workflow_state_field, install.STATE_FIELD)
+		self.assertEqual(
+			{(t.state, t.action, t.next_state) for t in workflow.transitions},
+			{(t.state, t.action, t.next_state) for t in stages.TRANSITIONS},
+		)
+
+	def test_next_state_follows_the_table(self):
+		self.assertEqual(stages.next_state(stages.RECEIVED_BACK, stages.ACTION_NO_FIX), stages.NO_FIX)
+		self.assertIsNone(stages.next_state(stages.NO_FIX, stages.ACTION_MARK_PAID))
+		self.assertEqual(stages.actions_from(stages.POST_TESTED), [stages.ACTION_MARK_PAID])
+
+	def test_guest_request_is_quoted_and_answered(self):
+		job = self.request()
+		self.assertEqual(job.status, stages.REQUESTED)
+		self.assertEqual(job.unit, "DCC")
+		self.assertEqual(job.tier_item, self.tier)
+		self.assertIsNone(job.crm_lead)
+		self.assertEqual(flt(job.quoted_price), TIER_PRICE + RUSH_PRICE)
+		self.assertEqual(job.currency, self.currency)
+		self.assertEqual(job.shipping_instructions, ELSEWHERE_TEXT)
+		self.assertTrue(self.queued_to(CUSTOMER_EMAIL, job.name))
+		self.assertTrue(self.queued_to(ALERT_EMAIL))
+
+	def test_shipping_instructions_follow_the_country(self):
+		self.assertEqual(self.request(country=CANADA).shipping_instructions, CANADA_TEXT)
+
+	def test_unknown_unit_is_refused(self):
+		with self.assertRaises(frappe.ValidationError):
+			self.request(unit="Turbo")
+
+	def test_passed_unit_is_billed_paid_and_shipped(self):
+		job = self.request().name
+		self.move(job, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_HAND_OFF)
+		doc = self.move(job, stages.ACTION_RECEIVE_BACK)
+		doc.border_fees = BORDER_FEES
+		doc.core_credit = CORE_CREDIT
+		doc.save()
+		doc = self.move(job, stages.ACTION_PASS)
+
+		invoice = frappe.get_doc("Sales Invoice", doc.sales_invoice)
+		self.assertEqual(invoice.docstatus, 1)
+		self.assertEqual(invoice.customer, doc.customer)
+		self.assertEqual(flt(invoice.grand_total), TIER_PRICE + RUSH_PRICE + BORDER_FEES - CORE_CREDIT)
+		request = frappe.get_doc("Payment Request", doc.payment_request)
+		self.assertEqual(request.docstatus, 1)
+		self.assertEqual(request.reference_name, invoice.name)
+		self.assertEqual(request.email_to, CUSTOMER_EMAIL)
+		payable = frappe.get_doc("Purchase Invoice", doc.purchase_invoice)
+		self.assertEqual(payable.docstatus, 1)
+		self.assertEqual(payable.supplier, self.rebuilder)
+		self.assertEqual(flt(payable.grand_total), REBUILDER_CUT)
+
+		payment = get_payment_entry("Sales Invoice", invoice.name)
+		payment.reference_no = job
+		payment.reference_date = invoice.posting_date
+		payment.insert()
+		payment.submit()
+		self.assertEqual(frappe.db.get_value("Rebuild Job", job, "status"), stages.PAID)
+
+		self.assertEqual(self.move(job, stages.ACTION_SHIP).status, stages.SHIPPED)
+
+	def test_no_fix_unit_bills_nothing(self):
+		job = self.request().name
+		self.move(job, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_HAND_OFF)
+		doc = self.move(job, stages.ACTION_RECEIVE_BACK, stages.ACTION_NO_FIX, stages.ACTION_SHIP)
+		self.assertEqual(doc.status, stages.SHIPPED)
+		self.assertIsNone(doc.sales_invoice)
+		self.assertIsNone(doc.purchase_invoice)
+		self.assertFalse(frappe.db.exists("Purchase Invoice", {"bill_no": job}))
+
+	def test_unpriced_payable_is_left_as_a_draft(self):
+		job = self.request(unit="ECS", rush=0).name
+		self.move(job, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_HAND_OFF)
+		doc = self.move(job, stages.ACTION_RECEIVE_BACK, stages.ACTION_PASS)
+		self.assertEqual(frappe.db.get_value("Sales Invoice", doc.sales_invoice, "docstatus"), 1)
+		self.assertEqual(frappe.db.get_value("Purchase Invoice", doc.purchase_invoice, "docstatus"), 0)

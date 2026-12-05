@@ -1,0 +1,23 @@
+{
+ "actions": [],
+ "creation": "2026-12-05 13:00:00.000000",
+ "description": "The Email Template sent to the customer when a job enters a stage. Requested is the instant reply to a new request.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["stage", "email_template"],
+ "fields": [
+  {"fieldname": "stage", "fieldtype": "Select", "in_list_view": 1, "label": "Stage", "options": "Requested\nReceived\nPre-tested\nHanded Off\nReceived Back\nPost-tested\nPaid\nShipped\nNo Fix\nCancelled", "reqd": 1},
+  {"fieldname": "email_template", "fieldtype": "Link", "in_list_view": 1, "label": "Email Template", "options": "Email Template", "reqd": 1}
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-05 13:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rebuilds",
+ "name": "Rebuild Stage Email",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

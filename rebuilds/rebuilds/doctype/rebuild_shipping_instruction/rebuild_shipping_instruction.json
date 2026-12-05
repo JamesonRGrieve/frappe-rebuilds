@@ -1,0 +1,23 @@
+{
+ "actions": [],
+ "creation": "2026-12-05 13:00:00.000000",
+ "description": "How a customer in a country ships their unit in. The row with no country is for everywhere else.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["country", "instructions"],
+ "fields": [
+  {"fieldname": "country", "fieldtype": "Link", "in_list_view": 1, "label": "Country", "options": "Country", "description": "Leave blank for every country without its own row."},
+  {"fieldname": "instructions", "fieldtype": "Text Editor", "in_list_view": 1, "label": "Instructions", "reqd": 1}
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-05 13:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rebuilds",
+ "name": "Rebuild Shipping Instruction",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

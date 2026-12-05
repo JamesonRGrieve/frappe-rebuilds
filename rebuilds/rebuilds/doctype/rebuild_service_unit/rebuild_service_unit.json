@@ -1,0 +1,23 @@
+{
+ "actions": [],
+ "creation": "2026-12-05 13:00:00.000000",
+ "description": "A unit the service rebuilds and the Item it is priced and billed as (selling price for the customer, buying price for the rebuilder).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["unit", "item"],
+ "fields": [
+  {"fieldname": "unit", "fieldtype": "Data", "in_list_view": 1, "label": "Unit", "reqd": 1, "description": "As the customer names it on the request form (e.g. DCC, ECU)."},
+  {"fieldname": "item", "fieldtype": "Link", "in_list_view": 1, "label": "Item", "options": "Item", "reqd": 1, "description": "The tier Item billed for this unit."}
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-05 13:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rebuilds",
+ "name": "Rebuild Service Unit",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

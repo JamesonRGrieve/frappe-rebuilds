@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""A Rebuild Job's flow: the request (quote, shipping instructions, instant reply, CRM lead, alert) and
+what each stage does when a job enters it."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import frappe
+from frappe import _
+from frappe.utils import flt, fmt_money, get_url_to_form
+
+from rebuilds import billing, stages
+from rebuilds.util import alert, as_administrator, sender_of
+
+if TYPE_CHECKING:
+	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
+	from rebuilds.rebuilds.doctype.rebuild_service.rebuild_service import RebuildService
+
+CRM_LEAD = "CRM Lead"
+CRM_LEAD_SOURCE = "Website"
+
+
+def service_of(job: RebuildJob) -> RebuildService:
+	return frappe.get_cached_doc("Rebuild Service", job.service)
+
+
+def item_price(item: str, price_list: str) -> float | None:
+	"""The item's open-ended price on the list: no customer, supplier, batch or end date, latest first.
+
+	ERPNext sets ``valid_from`` on every Item Price, so a lookup that asks for it unset finds nothing.
+	"""
+	rows = frappe.get_all(
+		"Item Price",
+		filters={
+			"item_code": item,
+			"price_list": price_list,
+			"customer": ["is", "not set"],
+			"supplier": ["is", "not set"],
+			"batch_no": ["is", "not set"],
+			"valid_upto": ["is", "not set"],
+		},
+		fields=["price_list_rate"],
+		order_by="valid_from desc",
+		limit=1,
+	)
+	return flt(rows[0].price_list_rate) if rows else None
+
+
+def quote(service: RebuildService, item: str, rush: bool) -> float | None:
+	"""The price a new request is quoted: the unit's tier plus rush. None when the tier has no price."""
+	price = item_price(item, service.selling_price_list)
+	if price is None:
+		return None
+	if rush and service.rush_item:
+		price += item_price(service.rush_item, service.selling_price_list) or 0
+	return price
+
+
+def prepare_request(job: RebuildJob) -> None:
+	"""Fill a new request's server-side fields. Runs on insert, including a Guest's Web Form submission."""
+	service = service_of(job)
+	if not service.enabled:
+		frappe.throw(_("{0} isn't taking requests right now.").format(service.service_name))
+	row = service.unit_row(job.unit)
+	if not row:
+		frappe.throw(_("{0} doesn't rebuild a {1}.").format(service.service_name, job.unit))
+	job.unit = row.unit
+	job.tier_item = row.item
+	job.status = stages.REQUESTED
+	job.currency = service.price_list_currency()
+	job.quoted_price = quote(service, row.item, bool(job.rush))
+	job.shipping_instructions = service.instructions_for(job.country)
+	for field in ("customer", "crm_lead", "sales_invoice", "payment_request", "purchase_invoice"):
+		job.set(field, None)
+
+
+def request_received(job: RebuildJob) -> None:
+	"""The instant reply, the CRM lead and the alert for a new request."""
+	service = service_of(job)
+	with as_administrator():
+		make_crm_lead(job, service)
+		send_stage_email(job, service, stages.REQUESTED)
+		priced = (
+			_("quoted {0}").format(price_text(job)) if job.quoted_price else _("NOT PRICED: no Item Price")
+		)
+		alert(
+			service,
+			_("New rebuild request {0}: {1} for {2}").format(job.name, job.unit, job.customer_name),
+			_("{0} asked for a {1} rebuild ({2}{3}). {4}").format(
+				job.customer_name,
+				job.unit,
+				priced,
+				_(", rush") if job.rush else "",
+				get_url_to_form(job.doctype, job.name),
+			),
+		)
+
+
+def entered(job: RebuildJob, stage: str) -> None:
+	"""Run what a stage does when a job enters it."""
+	service = service_of(job)
+	with as_administrator():
+		send_stage_email(job, service, stage)
+		if stage == stages.BILLING_STATE:
+			billing.bill(job, service)
+
+
+def price_text(job: RebuildJob) -> str:
+	return fmt_money(job.quoted_price, currency=job.currency) if job.quoted_price else ""
+
+
+def send_stage_email(job: RebuildJob, service: RebuildService, stage: str) -> None:
+	template_name = service.template_for(stage)
+	if not template_name:
+		return
+	template = frappe.get_doc("Email Template", template_name)
+	sender = sender_of(service)
+	context = {**job.as_dict(), "service_name": service.service_name, "quoted_price_text": price_text(job)}
+	email = template.get_formatted_email(context, sender=sender)
+	frappe.sendmail(
+		recipients=[job.email],
+		sender=sender,
+		subject=email["subject"],
+		message=email["message"],
+		reference_doctype=job.doctype,
+		reference_name=job.name,
+	)
+
+
+def make_crm_lead(job: RebuildJob, service: RebuildService) -> None:
+	"""Record the request as a Frappe CRM lead, when the CRM is installed, so the customer's history is whole.
+
+	A lead that fails to save must not lose the customer's request, so the failure is logged for a person and
+	the request goes on.
+	"""
+	if not frappe.db.exists("DocType", CRM_LEAD):
+		return
+	lead = frappe.new_doc(CRM_LEAD)
+	lead.first_name = job.customer_name
+	lead.email = job.email
+	lead.mobile_no = job.phone
+	if frappe.db.exists("CRM Lead Source", CRM_LEAD_SOURCE):
+		lead.source = CRM_LEAD_SOURCE
+	if service.public_site and lead.meta.has_field("public_site"):
+		lead.public_site = service.public_site
+	try:
+		lead.insert(ignore_permissions=True)
+	except Exception:
+		frappe.log_error(title=f"Rebuild {job.name}: CRM lead not created")
+		return
+	job.db_set("crm_lead", lead.name)
