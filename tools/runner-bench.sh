@@ -25,8 +25,8 @@ main() {
 	result="${1:?usage: PORT_BASE=<first granted port> $0 <result dir>}"
 	port_base="${PORT_BASE:?PORT_BASE is the first port of the granted block}"
 	job="rebuilds-bench-$$"
-	podman_root="/tmp/$job/root"
-	run_root="/tmp/$job/run"
+	podman_root="/var/tmp/$job/root"
+	run_root="/var/tmp/$job/run"
 	db="$job-db"
 	redis="$job-redis"
 	bench="$job-bench"
@@ -53,9 +53,11 @@ main() {
 		cores="${cores:+$cores,}$one"
 	done
 	taskset -cp "$cores" $$ >/dev/null || return 1
-	mkdir -p "$result" "/tmp/$job/tmp"
-	# Podman and buildah temp files stay on the local tmpfs, never the NFS store.
-	export TMPDIR="/tmp/$job/tmp"
+	mkdir -p "$result" "/var/tmp/$job/tmp"
+	# Podman state, images and temp files go on local disk (/var/tmp, zfs on 58137): /tmp there is tmpfs, so
+	# anything staged in it counts against the job's memory cap (a 6 GB image set was OOM-killed at 8G),
+	# and /var/cache/runner is NFS (Runner Lessons).
+	export TMPDIR="/var/tmp/$job/tmp"
 	local log="$result/bench.log" summary="$result/summary.txt"
 	: >"$log"
 	: >"$summary"
@@ -84,8 +86,8 @@ main() {
 		fi
 		p rm -af >/dev/null 2>&1 || errors=$((errors + 1))
 		podman unshare umount -R "$podman_root" >/dev/null 2>&1 || true
-		podman unshare rm -rf "/tmp/$job" >/dev/null 2>&1 || rm -rf "/tmp/$job" >/dev/null 2>&1 || errors=$((errors + 1))
-		[ -d "/tmp/$job" ] && errors=$((errors + 1))
+		podman unshare rm -rf "/var/tmp/$job" >/dev/null 2>&1 || rm -rf "/var/tmp/$job" >/dev/null 2>&1 || errors=$((errors + 1))
+		[ -d "/var/tmp/$job" ] && errors=$((errors + 1))
 		echo "cleanup errors: $errors" >>"$summary"
 	}
 	trap 'cleanup; exit 143' TERM INT
