@@ -33,11 +33,11 @@ class TestRebuildFlow(RebuildFixtures):
 		super().setUpClass()
 		# The site's own field that names the public site a lead came from (prod has it on CRM Lead). Adding a
 		# column is DDL, which commits, so it is made once here before any test writes.
-		if not frappe.get_meta("CRM Lead").has_field("public_site"):
-			create_custom_fields(
-				{"CRM Lead": [{"fieldname": "public_site", "fieldtype": "Data", "label": "Public Site"}]}
-			)
-			frappe.db.commit()
+		create_custom_fields(
+			{"CRM Lead": [{"fieldname": "public_site", "fieldtype": "Data", "label": "Public Site"}]},
+			update=True,
+		)
+		frappe.db.commit()
 
 	def test_a_closed_service_refuses_requests(self):
 		self.change_service(enabled=0)
@@ -79,10 +79,8 @@ class TestRebuildFlow(RebuildFixtures):
 		self.assertEqual(self.request().status, "Requested")
 
 	def test_the_lead_names_its_source_and_public_site(self):
-		if not frappe.db.exists("CRM Lead Source", jobs.CRM_LEAD_SOURCE):
-			frappe.get_doc({"doctype": "CRM Lead Source", "source_name": jobs.CRM_LEAD_SOURCE}).insert(
-				ignore_permissions=True
-			)
+		# Frappe CRM ships the Website lead source.
+		self.assertTrue(frappe.db.exists("CRM Lead Source", jobs.CRM_LEAD_SOURCE))
 		self.change_service(public_site=PUBLIC_SITE)
 		lead = frappe.db.get_value(
 			"CRM Lead", self.request().crm_lead, ["source", "public_site"], as_dict=True

@@ -36,17 +36,10 @@ def unique(prefix: str) -> str:
 	return f"{prefix} {frappe.generate_hash(length=6)}"
 
 
-def ensure_country(name: str) -> None:
-	if not frappe.db.exists("Country", name):
-		frappe.get_doc({"doctype": "Country", "country_name": name}).insert(ignore_permissions=True)
-
-
 class RebuildFixtures(ERPNextTestSuite):
 	def setUp(self) -> None:
 		self.company = frappe.db.get_value("Company", {}, "name", order_by="creation asc")
 		self.currency = frappe.db.get_value("Company", self.company, "default_currency")
-		for country in (CANADA, OTHER_COUNTRY):
-			ensure_country(country)
 		self.selling = self.price_list("Selling", selling=1)
 		self.buying = self.price_list("Buying", buying=1)
 		self.tier = self.item("Tier 2")
@@ -97,9 +90,6 @@ class RebuildFixtures(ERPNextTestSuite):
 
 	def email_account(self) -> str:
 		"""The outgoing account the service sends from; Frappe refuses to queue mail without one."""
-		existing = frappe.db.get_value("Email Account", {"email_id": SENDER_EMAIL}, "name")
-		if existing:
-			return existing
 		return (
 			frappe.get_doc(
 				{
