@@ -103,4 +103,6 @@ class TestRebuildFlow(RebuildFixtures):
 			job = self.request()
 		self.assertTrue(frappe.db.exists("Rebuild Job", job.name))
 		self.assertIsNone(job.crm_lead)
-		self.assertTrue(frappe.db.exists("Error Log", {"method": f"Rebuild {job.name}: CRM lead not created"}))
+		self.assertTrue(
+			frappe.db.exists("Error Log", {"method": f"Rebuild {job.name}: CRM lead not created"})
+		)

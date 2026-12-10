@@ -13,7 +13,9 @@ from rebuilds import install, stages
 class TestRebuildInstall(ERPNextTestSuite):
 	def test_install_restores_what_is_missing(self):
 		frappe.delete_doc("Workflow", install.WORKFLOW, force=True, ignore_permissions=True)
-		frappe.delete_doc("Workflow Action Master", stages.ACTION_RECEIVE, force=True, ignore_permissions=True)
+		frappe.delete_doc(
+			"Workflow Action Master", stages.ACTION_RECEIVE, force=True, ignore_permissions=True
+		)
 		frappe.delete_doc("Workflow State", stages.REQUESTED, force=True, ignore_permissions=True)
 		frappe.delete_doc("Role", install.ROLE, force=True, ignore_permissions=True)
 		install.after_install()
@@ -33,5 +35,7 @@ class TestRebuildInstall(ERPNextTestSuite):
 			field = frappe.get_meta(doctype).get_field("rebuild_job")
 			self.assertEqual((field.fieldtype, field.options), ("Link", install.JOB_DOCTYPE), doctype)
 			self.assertEqual(
-				frappe.db.get_value("Custom Field", f"{doctype}-rebuild_job", "module"), install.MODULE, doctype
+				frappe.db.get_value("Custom Field", f"{doctype}-rebuild_job", "module"),
+				install.MODULE,
+				doctype,
 			)

@@ -37,15 +37,17 @@ SITE=rebuilds.test
 # fetched at depth 1 by its full commit id, installed --no-deps, and installed on the site before the app. Zephyrex
 # apps come from https://git.zephyrex.dev/Zephyrex/<repo>.git, at the commit prod runs (or the batch pins).
 DEPS=(
-	# prod-frappe's pins, read from NetBox SI 188's instance extensions on 2026-12-10. crm_multi_company (which
-	# needs crm and public_site_router) is the optional billing-company and CRM-lead integration the app's tests reach.
-	"crm https://github.com/frappe/crm f9a456282bb9854a44c950a16cf598656859d5c7"
+	# crm is the batch's Zephyrex fork (Frappe Development Manager, 2026-12-10, qq #176); public_site_router and
+	# crm_multi_company are prod-frappe's pins, read from NetBox SI 188's instance extensions on 2026-12-10.
+	# crm_multi_company (which needs crm and public_site_router) is the optional billing-company and CRM-lead
+	# integration the app's tests reach.
+	"crm https://git.zephyrex.dev/Zephyrex/frappe-crm.git fcd12a39b9a279324005d6bd43c68e350c377403"
 	"public_site_router https://git.zephyrex.dev/Zephyrex/frappe-public-site-router.git daaf6dbdf7278215032c2b80e35bed83568edb42"
 	"crm_multi_company https://git.zephyrex.dev/Zephyrex/frappe-crm-multi-company.git 2e093c95b0681bb0c00d4fe9cb74cde3d05b5c67"
 )
 # The runtime requirements the app and its DEPS declare (pyproject dependencies), which their --no-deps installs
 # leave out: one exact pin per entry at the version prod's env runs, `name==x.y.z`. Frappe CRM needs twilio==8.5.0.
-RUNTIME_PIP=("twilio==8.5.0")
+RUNTIME_PIP=("twilio==8.5.0" "tldextract==5.4.0")
 # Packages only the tests need (fakes of outside services and the like), never the app's runtime dependencies: one
 # exact pin per entry, `name==x.y.z` (extras allowed, `name[extra]==x.y.z`), installed beside the test tools.
 TEST_PIP=()
