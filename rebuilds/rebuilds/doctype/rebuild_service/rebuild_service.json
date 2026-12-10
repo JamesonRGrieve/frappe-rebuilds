@@ -6,46 +6,188 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "service_name", "enabled", "company", "crm_business", "column_break_1", "public_site", "email_account", "notify_email",
-  "pricing_section", "selling_price_list", "rush_item", "border_fee_item", "column_break_2", "rebuilder", "buying_price_list", "payment_gateway_account",
-  "units_section", "units",
-  "shipping_section", "shipping",
-  "emails_section", "stage_emails"
+  "service_name",
+  "enabled",
+  "company",
+  "crm_business",
+  "column_break_1",
+  "public_site",
+  "email_account",
+  "alert_emails",
+  "pricing_section",
+  "selling_price_list",
+  "rush_item",
+  "border_fee_item",
+  "column_break_2",
+  "rebuilder",
+  "buying_price_list",
+  "payment_gateway_account",
+  "units_section",
+  "units",
+  "shipping_section",
+  "shipping",
+  "emails_section",
+  "stage_emails"
  ],
  "fields": [
-  {"fieldname": "service_name", "fieldtype": "Data", "in_list_view": 1, "label": "Service Name", "reqd": 1, "unique": 1},
-  {"default": "1", "fieldname": "enabled", "fieldtype": "Check", "in_list_view": 1, "label": "Enabled"},
-  {"fieldname": "company", "fieldtype": "Link", "label": "Company", "options": "Company", "reqd": 1, "description": "Bills the service when no CRM Business is set, or when the business has no company on the day."},
-  {"fieldname": "crm_business", "fieldtype": "Data", "label": "CRM Business", "description": "With crm_multi_company installed, invoices go out under the company this CRM Business bills under on the invoice date."},
-  {"fieldname": "column_break_1", "fieldtype": "Column Break"},
-  {"fieldname": "public_site", "fieldtype": "Data", "label": "Public Site", "description": "The Public Site whose form takes requests. Set on the CRM Lead each request makes, so the lead gets its business."},
-  {"fieldname": "email_account", "fieldtype": "Link", "label": "Send From", "options": "Email Account", "description": "The outgoing Email Account customers' stage emails come from."},
-  {"fieldname": "notify_email", "fieldtype": "Small Text", "label": "Alert Addresses", "description": "Who is alerted to each new request and to any document left as a draft. One address per line."},
-  {"fieldname": "pricing_section", "fieldtype": "Section Break", "label": "Pricing and billing"},
-  {"fieldname": "selling_price_list", "fieldtype": "Link", "label": "Selling Price List", "options": "Price List", "reqd": 1, "description": "Prices the unit Items and the rush Item for the customer; its currency is the quote's."},
-  {"fieldname": "rush_item", "fieldtype": "Link", "label": "Rush Item", "options": "Item"},
-  {"fieldname": "border_fee_item", "fieldtype": "Link", "label": "Border Fee Item", "options": "Item", "description": "Billed at the job's border fees, when there are any."},
-  {"fieldname": "column_break_2", "fieldtype": "Column Break"},
-  {"fieldname": "rebuilder", "fieldtype": "Link", "label": "Rebuilder", "options": "Supplier", "description": "Who does the rebuild. A Purchase Invoice to them is booked when a unit passes post-test; a unit that can't be fixed books nothing."},
-  {"fieldname": "buying_price_list", "fieldtype": "Link", "label": "Buying Price List", "options": "Price List", "description": "The rebuilder's cut per unit Item."},
-  {"fieldname": "payment_gateway_account", "fieldtype": "Link", "label": "Payment Gateway Account", "options": "Payment Gateway Account", "description": "Leave blank for the company's default."},
-  {"fieldname": "units_section", "fieldtype": "Section Break", "label": "Units"},
-  {"fieldname": "units", "fieldtype": "Table", "label": "Units", "options": "Rebuild Service Unit", "reqd": 1},
-  {"fieldname": "shipping_section", "fieldtype": "Section Break", "label": "Shipping in"},
-  {"fieldname": "shipping", "fieldtype": "Table", "label": "Shipping Instructions", "options": "Rebuild Shipping Instruction"},
-  {"fieldname": "emails_section", "fieldtype": "Section Break", "label": "Customer emails"},
-  {"fieldname": "stage_emails", "fieldtype": "Table", "label": "Stage Emails", "options": "Rebuild Stage Email"}
+  {
+   "fieldname": "service_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Service Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "description": "Bills the service unless the CRM Business names a company that day.",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "description": "With crm_multi_company, its company on the invoice date bills the service.",
+   "fieldname": "crm_business",
+   "fieldtype": "Data",
+   "label": "CRM Business"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Set on the CRM Lead each request makes.",
+   "fieldname": "public_site",
+   "fieldtype": "Data",
+   "label": "Public Site"
+  },
+  {
+   "description": "Sends the customer's stage emails.",
+   "fieldname": "email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account"
+  },
+  {
+   "description": "Told of each new request and of any draft left for a person.",
+   "fieldname": "alert_emails",
+   "fieldtype": "Table",
+   "label": "Alert Addresses",
+   "options": "Rebuild Alert Address"
+  },
+  {
+   "fieldname": "pricing_section",
+   "fieldtype": "Section Break",
+   "label": "Pricing and billing"
+  },
+  {
+   "description": "Prices the units and rush; its currency is the quote's.",
+   "fieldname": "selling_price_list",
+   "fieldtype": "Link",
+   "label": "Selling Price List",
+   "options": "Price List",
+   "reqd": 1
+  },
+  {
+   "fieldname": "rush_item",
+   "fieldtype": "Link",
+   "label": "Rush Item",
+   "options": "Item"
+  },
+  {
+   "description": "Billed at the job's border fees.",
+   "fieldname": "border_fee_item",
+   "fieldtype": "Link",
+   "label": "Border Fee Item",
+   "options": "Item"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Gets a Purchase Invoice when a unit passes post-test.",
+   "fieldname": "rebuilder",
+   "fieldtype": "Link",
+   "label": "Rebuilder",
+   "options": "Supplier"
+  },
+  {
+   "description": "The rebuilder's cut per unit Item.",
+   "fieldname": "buying_price_list",
+   "fieldtype": "Link",
+   "label": "Buying Price List",
+   "options": "Price List"
+  },
+  {
+   "description": "Blank for the company's default.",
+   "fieldname": "payment_gateway_account",
+   "fieldtype": "Link",
+   "label": "Payment Gateway Account",
+   "options": "Payment Gateway Account"
+  },
+  {
+   "fieldname": "units_section",
+   "fieldtype": "Section Break",
+   "label": "Units"
+  },
+  {
+   "fieldname": "units",
+   "fieldtype": "Table",
+   "label": "Units",
+   "options": "Rebuild Service Unit",
+   "reqd": 1
+  },
+  {
+   "fieldname": "shipping_section",
+   "fieldtype": "Section Break",
+   "label": "Shipping in"
+  },
+  {
+   "fieldname": "shipping",
+   "fieldtype": "Table",
+   "label": "Shipping Instructions",
+   "options": "Rebuild Shipping Instruction"
+  },
+  {
+   "fieldname": "emails_section",
+   "fieldtype": "Section Break",
+   "label": "Customer emails"
+  },
+  {
+   "fieldname": "stage_emails",
+   "fieldtype": "Table",
+   "label": "Stage Emails",
+   "options": "Rebuild Stage Email"
+  }
  ],
  "links": [],
- "modified": "2026-12-05 13:00:00.000000",
+ "modified": "2026-12-10 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Rebuilds",
  "name": "Rebuild Service",
  "naming_rule": "By fieldname",
  "owner": "Administrator",
  "permissions": [
-  {"create": 1, "delete": 1, "read": 1, "role": "System Manager", "write": 1},
-  {"read": 1, "role": "Rebuilds Manager"}
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Rebuilds Manager"
+  }
  ],
  "sort_field": "creation",
  "sort_order": "DESC",

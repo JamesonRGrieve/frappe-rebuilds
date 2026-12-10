@@ -76,9 +76,14 @@ def prepare_request(job: RebuildJob) -> None:
 
 
 def request_received(job: RebuildJob) -> None:
-	"""The instant reply, the CRM lead and the alert for a new request."""
+	"""The job's Customer, the instant reply, the CRM lead and the alert for a new request.
+
+	The Customer is found (through a Contact with the request's email) or made here, at intake, so the job
+	links to the customer's record from the start; what the visitor typed stays on the job as they typed it.
+	"""
 	service = service_of(job)
 	with as_administrator():
+		billing.ensure_customer(job)
 		make_crm_lead(job, service)
 		send_stage_email(job, service, stages.REQUESTED)
 		priced = (

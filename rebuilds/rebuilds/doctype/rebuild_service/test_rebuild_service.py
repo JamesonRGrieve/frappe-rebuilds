@@ -26,8 +26,8 @@ class TestRebuildService(RebuildFixtures):
 		self.assertIsNone(self.service.instructions_for("Canada"))
 		self.assertIsNone(self.service.template_for("Requested"))
 
-	def test_alert_addresses_are_one_per_line(self):
-		self.change_service(notify_email=f"  {ALERT_EMAIL}  \n\n second@example.com\n")
+	def test_alert_addresses_are_one_per_row(self):
+		self.change_service(alert_emails=[{"email": ALERT_EMAIL}, {"email": "second@example.com"}])
 		self.assertEqual(self.service.alert_addresses(), [ALERT_EMAIL, "second@example.com"])
-		self.change_service(notify_email="")
+		self.change_service(alert_emails=[])
 		self.assertEqual(self.service.alert_addresses(), [])

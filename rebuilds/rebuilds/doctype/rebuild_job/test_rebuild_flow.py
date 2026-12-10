@@ -71,7 +71,7 @@ class TestRebuildFlow(RebuildFixtures):
 		self.assertIsNone(doc.purchase_invoice)
 
 	def test_a_service_with_no_sender_or_alerts_still_takes_requests(self):
-		self.change_service(email_account=None, notify_email="")
+		self.change_service(email_account=None, alert_emails=[])
 		self.assertIsNone(util.sender_of(self.service))
 		before = email_count()
 		util.alert(self.service, "subject", "message")

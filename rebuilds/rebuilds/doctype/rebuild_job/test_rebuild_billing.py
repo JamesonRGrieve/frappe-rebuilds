@@ -52,12 +52,12 @@ class TestRebuildBilling(RebuildFixtures):
 		job.customer = customer
 		self.assertEqual(billing.ensure_customer(job), customer)
 
-	def test_a_contact_with_a_customer_brings_that_customer(self):
+	def test_a_returning_customer_is_linked_at_intake(self):
 		email = f"{frappe.generate_hash(length=8)}@example.com"
-		job = self.request(email=email)
-		customer = billing.new_customer(job)
-		billing.link_contact(job, None, customer)
-		self.assertEqual(billing.ensure_customer(self.request(email=email)), customer)
+		first = self.request(email=email)
+		self.assertTrue(first.customer)
+		self.assertEqual(self.request(email=email).customer, first.customer)
+		self.assertEqual(billing.ensure_customer(first), first.customer)
 
 	def test_a_contact_without_a_customer_gets_one(self):
 		email = f"{frappe.generate_hash(length=8)}@example.com"

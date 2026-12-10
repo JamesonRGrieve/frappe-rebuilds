@@ -70,7 +70,7 @@ class RebuildFixtures(ERPNextTestSuite):
 				"service_name": unique("Rebuilds"),
 				"company": self.company,
 				"email_account": self.sender,
-				"notify_email": ALERT_EMAIL,
+				"alert_emails": [{"email": ALERT_EMAIL}],
 				"selling_price_list": self.selling,
 				"buying_price_list": self.buying,
 				"rush_item": self.rush,
@@ -230,6 +230,27 @@ class TestRebuildJob(RebuildFixtures):
 		self.assertEqual(job.shipping_instructions, ELSEWHERE_TEXT)
 		self.assertTrue(self.queued_to(CUSTOMER_EMAIL, job.name))
 		self.assertTrue(self.queued_to(ALERT_EMAIL))
+		self.assertEqual(frappe.db.get_value("Customer", job.customer, "customer_name"), "Test Customer")
+
+	def test_the_job_reads_as_service_customer_and_vehicle(self):
+		job = self.request()
+		self.assertEqual(job.title, f"{self.service.service_name} · Test Customer")
+		self.assertEqual(job.tier_item_name, frappe.db.get_value("Item", job.tier_item, "item_name"))
+		job.update({"year": "1970", "model": " Challenger ", "engine": " "})
+		job.save(ignore_permissions=True)
+		self.assertEqual(job.vehicle, "1970 Challenger")
+		self.assertEqual(job.title, f"{self.service.service_name} · Test Customer · 1970 Challenger")
+
+	def test_the_stage_clock_restarts_only_on_a_new_stage(self):
+		job = self.request()
+		self.assertTrue(job.stage_since)
+		frappe.db.set_value("Rebuild Job", job.name, "stage_since", "2020-01-01 00:00:00")
+		job = frappe.get_doc("Rebuild Job", job.name)
+		job.notes = "Called the customer."
+		job.save(ignore_permissions=True)
+		self.assertEqual(str(job.stage_since), "2020-01-01 00:00:00")
+		moved = self.move(job.name, stages.ACTION_RECEIVE)
+		self.assertNotEqual(str(moved.stage_since)[:4], "2020")
 
 	def test_shipping_instructions_follow_the_country(self):
 		self.assertEqual(self.request(country=CANADA).shipping_instructions, CANADA_TEXT)

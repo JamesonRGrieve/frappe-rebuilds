@@ -52,6 +52,7 @@ def bill(job: RebuildJob, service: RebuildService) -> None:
 	on = nowdate()
 	company = company_for(service, on)
 	if not job.sales_invoice:
+		# Intake links the Customer; a job made before that (or whose link was cleared) gets one now.
 		customer = ensure_customer(job)
 		invoice = make_sales_invoice(job, service, company, customer, on)
 		job.db_set("sales_invoice", invoice.name)
