@@ -21,7 +21,9 @@ class RebuildJob(Document):
 		parts = (self.year, self.model, self.engine)
 		self.vehicle = " ".join(part.strip() for part in parts if part and part.strip())
 		service = frappe.db.get_value("Rebuild Service", self.service, "service_name")
-		self.title = TITLE_SEPARATOR.join(part for part in (service, self.customer_name, self.vehicle) if part)
+		self.title = TITLE_SEPARATOR.join(
+			part for part in (service, self.customer_name, self.vehicle) if part
+		)
 		before = self.get_doc_before_save()
 		if not before or before.status != self.status:
 			self.stage_since = now_datetime()
