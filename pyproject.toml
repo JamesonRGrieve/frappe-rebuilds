@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/JamesonRGrieve/frappe-rebuilds"
+Repository = "https://git.zephyrex.dev/Zephyrex/frappe-rebuilds"
 
 [build-system]
 requires = ["flit_core >=3.4,<4"]

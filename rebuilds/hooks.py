@@ -19,3 +19,13 @@ doc_events = {
 		"on_submit": "rebuilds.billing.payment_entry_submitted",
 	},
 }
+
+# work_evidence (job photos and videos) captures against a Rebuild Job when it is installed; inert otherwise.
+we_capture_targets = [
+	{
+		"doctype": "Rebuild Job",
+		"customer_field": "customer",
+		"email_field": "email",
+		"title_field": "customer_name",
+	}
+]

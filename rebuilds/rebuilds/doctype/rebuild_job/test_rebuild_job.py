@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Rebuild Job tests on the real test DB (ERPNext fixtures): a Guest request (quote, shipping instructions,
-instant reply, alert), the stage Workflow through billing (invoice, payment request, rebuilder payable),
-payment moving the job to Paid, a no-fix unit billing nothing, and an unpriced payable left as a draft."""
+instant reply, CRM lead, alert), the stage Workflow through billing (invoice, payment request, rebuilder
+payable), payment moving the job to Paid, a no-fix unit billing nothing, and an unpriced payable left as a draft.
+
+``RebuildFixtures`` builds the service, items, prices and helpers every rebuilds test uses, and has no tests of
+its own, so another app's tests (or this app's other modules) can build on it without re-running these."""
 
 from __future__ import annotations
 
@@ -38,7 +41,7 @@ def ensure_country(name: str) -> None:
 		frappe.get_doc({"doctype": "Country", "country_name": name}).insert(ignore_permissions=True)
 
 
-class TestRebuildJob(ERPNextTestSuite):
+class RebuildFixtures(ERPNextTestSuite):
 	def setUp(self) -> None:
 		self.company = frappe.db.get_value("Company", {}, "name", order_by="creation asc")
 		self.currency = frappe.db.get_value("Company", self.company, "default_currency")
@@ -144,7 +147,14 @@ class TestRebuildJob(ERPNextTestSuite):
 			{"doctype": "Item Price", "item_code": item, "price_list": price_list, "price_list_rate": rate}
 		).insert(ignore_permissions=True)
 
-	def request(self, unit: str = "dcc", rush: int = 1, country: str = OTHER_COUNTRY):
+	def request(
+		self,
+		unit: str = "dcc",
+		rush: int = 1,
+		country: str = OTHER_COUNTRY,
+		email: str = CUSTOMER_EMAIL,
+		phone: str | None = None,
+	):
 		"""Submit a request the way a Web Form does for a visitor: as Guest, with permissions ignored."""
 		frappe.set_user("Guest")
 		try:
@@ -155,7 +165,8 @@ class TestRebuildJob(ERPNextTestSuite):
 					"unit": unit,
 					"rush": rush,
 					"customer_name": "Test Customer",
-					"email": CUSTOMER_EMAIL,
+					"email": email,
+					"phone": phone,
 					"country": country,
 					"status": stages.PAID,
 					"crm_lead": "forged",
@@ -172,6 +183,22 @@ class TestRebuildJob(ERPNextTestSuite):
 				apply_workflow(frappe.get_doc("Rebuild Job", job), action)
 		return frappe.get_doc("Rebuild Job", job)
 
+	def to_post_tested(self, job: str):
+		"""Move a requested job through every stage up to Post-tested, which bills it."""
+		return self.move(
+			job,
+			stages.ACTION_RECEIVE,
+			stages.ACTION_PRE_TEST,
+			stages.ACTION_HAND_OFF,
+			stages.ACTION_RECEIVE_BACK,
+			stages.ACTION_PASS,
+		)
+
+	def change_service(self, **values) -> None:
+		"""Save the test service with the given values, as an operator would in the desk."""
+		self.service.update(values)
+		self.service.save(ignore_permissions=True)
+
 	def queued_to(self, recipient: str, reference: str | None = None) -> list[str]:
 		filters = {"recipient": recipient}
 		parents = frappe.get_all("Email Queue Recipient", filters=filters, pluck="parent")
@@ -181,6 +208,8 @@ class TestRebuildJob(ERPNextTestSuite):
 			)
 		return parents
 
+
+class TestRebuildJob(RebuildFixtures):
 	def test_stage_options_match_the_stage_table(self):
 		for doctype, field in (("Rebuild Job", "status"), ("Rebuild Stage Email", "stage")):
 			options = frappe.get_meta(doctype).get_field(field).options.split("\n")
@@ -204,7 +233,8 @@ class TestRebuildJob(ERPNextTestSuite):
 		self.assertEqual(job.status, stages.REQUESTED)
 		self.assertEqual(job.unit, "DCC")
 		self.assertEqual(job.tier_item, self.tier)
-		self.assertIsNone(job.crm_lead)
+		self.assertNotEqual(job.crm_lead, "forged")
+		self.assertEqual(frappe.db.get_value("CRM Lead", job.crm_lead, "email"), CUSTOMER_EMAIL)
 		self.assertEqual(flt(job.quoted_price), TIER_PRICE + RUSH_PRICE)
 		self.assertEqual(job.currency, self.currency)
 		self.assertEqual(job.shipping_instructions, ELSEWHERE_TEXT)

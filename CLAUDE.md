@@ -27,4 +27,9 @@ Public Sites) are the standard; this file adds repo specifics only.
 
 ## Testing
 
-`tools/runner-bench.sh` is one job on a granted runner lane (rootless Podman, the store's prod-parity ERPNext v16.50.0 + frappe v16.51.1 + payments image): it installs this checkout on a fresh site and runs `bench run-tests --app rebuilds`. Lint: `uvx ruff format --check . && uvx ruff check .`
+The gate is `tools/ci.sh` (copied from frappe-new-home-warranty's reference; only its knob block is ours),
+held to the Frappe App Testing Standard: lint, install at prod's pins with crm, public_site_router and
+crm_multi_company as DEPS, migrate twice, every test with 100% line and branch coverage, clean uninstall.
+Forgejo runs it on every push (`.forgejo/workflows/ci.yml`); on a build runner it runs in place under a
+Chief of Staff GO with `tools/runner-ci.sh <sha> <result dir>` from this main checkout. `RebuildFixtures`
+in `test_rebuild_job.py` holds the shared fixtures for every test module (and for apps that build on this one).
