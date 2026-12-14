@@ -71,7 +71,12 @@ def prepare_request(job: RebuildJob) -> None:
 	job.currency = service.price_list_currency()
 	job.quoted_price = quote(service, row.item, bool(job.rush))
 	job.shipping_instructions = service.instructions_for(job.country)
-	for field in ("customer", "crm_lead", "sales_invoice", "payment_request", "purchase_invoice"):
+	cleared = ["crm_lead", "sales_invoice", "payment_request", "purchase_invoice"]
+	# A visitor's form never picks a Customer; staff entering a job at the desk pick the existing one, which intake
+	# then keeps instead of making a duplicate ("Avery Lindqvist - 1").
+	if frappe.session.user == "Guest":
+		cleared.append("customer")
+	for field in cleared:
 		job.set(field, None)
 
 

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The jobs list shows how long each job has sat in its stage, counted from "In Stage Since".
+// The title ("<job number> · <service> · <customer> · <vehicle>") leads each row; frappe's extra ID column beside it
+// was too narrow for the job number and clipped it to "RB-0000", so it is hidden.
 frappe.listview_settings["Rebuild Job"] = {
+	hide_name_column: true,
 	formatters: {
 		stage_since(value) {
 			if (!value) {

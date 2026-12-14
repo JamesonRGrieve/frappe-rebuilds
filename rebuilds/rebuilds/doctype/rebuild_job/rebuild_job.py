@@ -23,8 +23,9 @@ class RebuildJob(Document):
 		parts = (self.year, self.model, self.engine)
 		self.vehicle = " ".join(part.strip() for part in parts if part and part.strip())
 		service = frappe.db.get_value("Rebuild Service", self.service, "service_name")
+		# The job number leads: the list hides its clipped ID column, and customers quote the number.
 		self.title = TITLE_SEPARATOR.join(
-			part for part in (service, self.customer_name, self.vehicle) if part
+			part for part in (self.name, service, self.customer_name, self.vehicle) if part
 		)
 		before = self.get_doc_before_save()
 		if not before or before.status != self.status:

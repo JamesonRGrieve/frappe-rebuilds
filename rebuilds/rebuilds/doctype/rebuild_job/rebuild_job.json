@@ -136,11 +136,12 @@
    "label": "Customer"
   },
   {
+   "description": "Pick the existing customer; left blank, intake finds or makes one from the email.",
    "fieldname": "customer",
    "fieldtype": "Link",
    "label": "Customer",
    "options": "Customer",
-   "read_only": 1
+   "read_only_depends_on": "eval:!doc.__islocal"
   },
   {
    "fieldname": "customer_name",

@@ -16,7 +16,7 @@ from erpnext.tests.utils import ERPNextTestSuite
 from frappe.model.workflow import apply_workflow
 from frappe.utils import flt
 
-from rebuilds import install, stages
+from rebuilds import billing, install, stages
 
 TIER_PRICE = 250.0
 RUSH_PRICE = 75.0
@@ -144,6 +144,7 @@ class RebuildFixtures(ERPNextTestSuite):
 		country: str = OTHER_COUNTRY,
 		email: str = CUSTOMER_EMAIL,
 		phone: str | None = None,
+		customer: str | None = None,
 	):
 		"""Submit a request the way a Web Form does for a visitor: as Guest, with permissions ignored."""
 		frappe.set_user("Guest")
@@ -160,6 +161,7 @@ class RebuildFixtures(ERPNextTestSuite):
 					"country": country,
 					"status": stages.PAID,
 					"crm_lead": "forged",
+					"customer": customer,
 				}
 			).insert(ignore_permissions=True)
 		finally:
@@ -234,12 +236,33 @@ class TestRebuildJob(RebuildFixtures):
 
 	def test_the_job_reads_as_service_customer_and_vehicle(self):
 		job = self.request()
-		self.assertEqual(job.title, f"{self.service.service_name} · Test Customer")
+		self.assertEqual(job.title, f"{job.name} · {self.service.service_name} · Test Customer")
 		self.assertEqual(job.tier_item_name, frappe.db.get_value("Item", job.tier_item, "item_name"))
 		job.update({"year": "1970", "model": " Challenger ", "engine": " "})
 		job.save(ignore_permissions=True)
 		self.assertEqual(job.vehicle, "1970 Challenger")
-		self.assertEqual(job.title, f"{self.service.service_name} · Test Customer · 1970 Challenger")
+		self.assertEqual(
+			job.title, f"{job.name} · {self.service.service_name} · Test Customer · 1970 Challenger"
+		)
+
+	def test_staff_keep_the_customer_they_pick_and_visitors_cannot_pick_one(self):
+		picked = billing.new_customer(self.request(email=f"{frappe.generate_hash(length=8)}@example.com"))
+		customers = frappe.db.count("Customer")
+		job = frappe.get_doc(
+			{
+				"doctype": "Rebuild Job",
+				"service": self.service.name,
+				"unit": "dcc",
+				"customer": picked,
+				"customer_name": "Test Customer",
+				"email": f"{frappe.generate_hash(length=8)}@example.com",
+				"country": OTHER_COUNTRY,
+			}
+		).insert()
+		self.assertEqual(job.customer, picked)
+		self.assertEqual(frappe.db.count("Customer"), customers)
+		visitor = self.request(email=f"{frappe.generate_hash(length=8)}@example.com", customer=picked)
+		self.assertNotEqual(visitor.customer, picked)
 
 	def test_the_stage_clock_restarts_only_on_a_new_stage(self):
 		job = self.request()
