@@ -1,12 +1,50 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
 
+if TYPE_CHECKING:
+	from rebuilds.rebuilds.doctype.rebuild_service_unit.rebuild_service_unit import RebuildServiceUnit
+
 
 class RebuildService(Document):
+	# begin: auto-generated types
+	# This code is auto-generated. Do not modify anything in this block.
+
+	from typing import TYPE_CHECKING
+
+	if TYPE_CHECKING:
+		from frappe.types import DF
+
+		from rebuilds.rebuilds.doctype.rebuild_alert_address.rebuild_alert_address import RebuildAlertAddress
+		from rebuilds.rebuilds.doctype.rebuild_service_unit.rebuild_service_unit import RebuildServiceUnit
+		from rebuilds.rebuilds.doctype.rebuild_shipping_instruction.rebuild_shipping_instruction import (
+			RebuildShippingInstruction,
+		)
+		from rebuilds.rebuilds.doctype.rebuild_stage_email.rebuild_stage_email import RebuildStageEmail
+
+		alert_emails: DF.Table[RebuildAlertAddress]
+		border_fee_item: DF.Link | None
+		buying_price_list: DF.Link | None
+		company: DF.Link
+		crm_business: DF.Data | None
+		email_account: DF.Link | None
+		enabled: DF.Check
+		payment_gateway_account: DF.Link | None
+		public_site: DF.Data | None
+		rebuilder: DF.Link | None
+		rush_item: DF.Link | None
+		selling_price_list: DF.Link
+		service_name: DF.Data
+		shipping: DF.Table[RebuildShippingInstruction]
+		stage_emails: DF.Table[RebuildStageEmail]
+		units: DF.Table[RebuildServiceUnit]
+	# end: auto-generated types
+
 	def validate(self) -> None:
 		seen: set[str] = set()
 		for row in self.units:
@@ -17,7 +55,7 @@ class RebuildService(Document):
 		if sum(1 for row in self.shipping if not row.country) > 1:
 			frappe.throw(_("Only one shipping instruction can be for every other country."))
 
-	def unit_row(self, unit: str) -> Document | None:
+	def unit_row(self, unit: str | None) -> RebuildServiceUnit | None:
 		key = (unit or "").strip().casefold()
 		return next((row for row in self.units if row.unit.strip().casefold() == key), None)
 

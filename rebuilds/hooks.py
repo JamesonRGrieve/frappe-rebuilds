@@ -11,6 +11,13 @@ app_version = _version
 
 required_apps = ["frappe", "erpnext"]
 
+# Developer-mode saves of a DocType write its fields into the controller's TYPE_CHECKING block.
+export_python_type_annotations = True
+
+# The links from Warranty Claim and Timesheet Detail back to the job ship as fixtures, so every migrate converges
+# them; they carry the app's module, which is what uninstall removes them by.
+fixtures = [{"dt": "Custom Field", "filters": [["module", "=", "Rebuilds"]]}]
+
 after_install = "rebuilds.install.after_install"
 after_migrate = "rebuilds.install.after_migrate"
 

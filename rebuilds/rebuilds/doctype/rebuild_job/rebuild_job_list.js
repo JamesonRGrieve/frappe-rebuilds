@@ -5,6 +5,11 @@
 frappe.listview_settings["Rebuild Job"] = {
 	hide_name_column: true,
 	formatters: {
+		/**
+		 * Days the job has sat in its stage, from its "In Stage Since" datetime.
+		 * @param {string | null | undefined} value the job's stage_since, "YYYY-MM-DD HH:MM:SS"
+		 * @returns {string}
+		 */
 		stage_since(value) {
 			if (!value) {
 				return "";

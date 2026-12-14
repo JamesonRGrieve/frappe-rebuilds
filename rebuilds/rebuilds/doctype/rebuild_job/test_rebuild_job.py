@@ -8,6 +8,7 @@ its own, so another app's tests (or this app's other modules) can build on it wi
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 
 import frappe
@@ -17,6 +18,9 @@ from frappe.model.workflow import apply_workflow
 from frappe.utils import flt
 
 from rebuilds import billing, install, stages
+
+if TYPE_CHECKING:
+	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
 
 TIER_PRICE = 250.0
 RUSH_PRICE = 75.0
@@ -145,11 +149,11 @@ class RebuildFixtures(ERPNextTestSuite):
 		email: str = CUSTOMER_EMAIL,
 		phone: str | None = None,
 		customer: str | None = None,
-	):
+	) -> RebuildJob:
 		"""Submit a request the way a Web Form does for a visitor: as Guest, with permissions ignored."""
 		frappe.set_user("Guest")
 		try:
-			return frappe.get_doc(
+			job = frappe.get_doc(
 				{
 					"doctype": "Rebuild Job",
 					"service": self.service.name,
@@ -164,18 +168,19 @@ class RebuildFixtures(ERPNextTestSuite):
 					"customer": customer,
 				}
 			).insert(ignore_permissions=True)
+			return cast("RebuildJob", job)
 		finally:
 			frappe.set_user("Administrator")
 
-	def move(self, job: str, *actions: str):
+	def move(self, job: str, *actions: str) -> RebuildJob:
 		# ERPNext's Payment Request attaches the invoice PDF, rendered by headless Chromium, which can't start
 		# in the rootless test container. The PDF is ERPNext's, not this app's, so its render is stubbed here.
 		with patch("frappe.attach_print", return_value={"fname": "invoice.pdf", "fcontent": b"%PDF-1.4"}):
 			for action in actions:
 				apply_workflow(frappe.get_doc("Rebuild Job", job), action)
-		return frappe.get_doc("Rebuild Job", job)
+		return cast("RebuildJob", frappe.get_doc("Rebuild Job", job))
 
-	def to_post_tested(self, job: str):
+	def to_post_tested(self, job: str) -> RebuildJob:
 		"""Move a requested job through every stage up to Post-tested, which bills it."""
 		return self.move(
 			job,
@@ -186,7 +191,7 @@ class RebuildFixtures(ERPNextTestSuite):
 			stages.ACTION_PASS,
 		)
 
-	def change_service(self, **values) -> None:
+	def change_service(self, **values: object) -> None:
 		"""Save the test service with the given values, as an operator would in the desk."""
 		self.service.update(values)
 		self.service.save(ignore_permissions=True)
@@ -202,12 +207,12 @@ class RebuildFixtures(ERPNextTestSuite):
 
 
 class TestRebuildJob(RebuildFixtures):
-	def test_stage_options_match_the_stage_table(self):
+	def test_stage_options_match_the_stage_table(self) -> None:
 		for doctype, field in (("Rebuild Job", "status"), ("Rebuild Stage Email", "stage")):
 			options = frappe.get_meta(doctype).get_field(field).options.split("\n")
 			self.assertEqual(tuple(options), stages.STATES, doctype)
 
-	def test_workflow_is_installed_from_the_stage_table(self):
+	def test_workflow_is_installed_from_the_stage_table(self) -> None:
 		workflow = frappe.get_doc("Workflow", install.WORKFLOW)
 		self.assertEqual(workflow.workflow_state_field, install.STATE_FIELD)
 		self.assertEqual(
@@ -215,12 +220,12 @@ class TestRebuildJob(RebuildFixtures):
 			{(t.state, t.action, t.next_state) for t in stages.TRANSITIONS},
 		)
 
-	def test_next_state_follows_the_table(self):
+	def test_next_state_follows_the_table(self) -> None:
 		self.assertEqual(stages.next_state(stages.RECEIVED_BACK, stages.ACTION_NO_FIX), stages.NO_FIX)
 		self.assertIsNone(stages.next_state(stages.NO_FIX, stages.ACTION_MARK_PAID))
 		self.assertEqual(stages.actions_from(stages.POST_TESTED), [stages.ACTION_MARK_PAID])
 
-	def test_guest_request_is_quoted_and_answered(self):
+	def test_guest_request_is_quoted_and_answered(self) -> None:
 		job = self.request()
 		self.assertEqual(job.status, stages.REQUESTED)
 		self.assertEqual(job.unit, "DCC")
@@ -234,7 +239,7 @@ class TestRebuildJob(RebuildFixtures):
 		self.assertTrue(self.queued_to(ALERT_EMAIL))
 		self.assertEqual(frappe.db.get_value("Customer", job.customer, "customer_name"), "Test Customer")
 
-	def test_the_job_reads_as_service_customer_and_vehicle(self):
+	def test_the_job_reads_as_service_customer_and_vehicle(self) -> None:
 		job = self.request()
 		self.assertEqual(job.title, f"{job.name} · {self.service.service_name} · Test Customer")
 		self.assertEqual(job.tier_item_name, frappe.db.get_value("Item", job.tier_item, "item_name"))
@@ -245,7 +250,7 @@ class TestRebuildJob(RebuildFixtures):
 			job.title, f"{job.name} · {self.service.service_name} · Test Customer · 1970 Challenger"
 		)
 
-	def test_staff_keep_the_customer_they_pick_and_visitors_cannot_pick_one(self):
+	def test_staff_keep_the_customer_they_pick_and_visitors_cannot_pick_one(self) -> None:
 		picked = billing.new_customer(self.request(email=f"{frappe.generate_hash(length=8)}@example.com"))
 		customers = frappe.db.count("Customer")
 		job = frappe.get_doc(
@@ -264,7 +269,7 @@ class TestRebuildJob(RebuildFixtures):
 		visitor = self.request(email=f"{frappe.generate_hash(length=8)}@example.com", customer=picked)
 		self.assertNotEqual(visitor.customer, picked)
 
-	def test_the_stage_clock_restarts_only_on_a_new_stage(self):
+	def test_the_stage_clock_restarts_only_on_a_new_stage(self) -> None:
 		job = self.request()
 		self.assertTrue(job.stage_since)
 		frappe.db.set_value("Rebuild Job", job.name, "stage_since", "2020-01-01 00:00:00")
@@ -275,14 +280,14 @@ class TestRebuildJob(RebuildFixtures):
 		moved = self.move(job.name, stages.ACTION_RECEIVE)
 		self.assertNotEqual(str(moved.stage_since)[:4], "2020")
 
-	def test_shipping_instructions_follow_the_country(self):
+	def test_shipping_instructions_follow_the_country(self) -> None:
 		self.assertEqual(self.request(country=CANADA).shipping_instructions, CANADA_TEXT)
 
-	def test_unknown_unit_is_refused(self):
+	def test_unknown_unit_is_refused(self) -> None:
 		with self.assertRaises(frappe.ValidationError):
 			self.request(unit="Turbo")
 
-	def test_passed_unit_is_billed_paid_and_shipped(self):
+	def test_passed_unit_is_billed_paid_and_shipped(self) -> None:
 		job = self.request().name
 		self.move(job, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_HAND_OFF)
 		doc = self.move(job, stages.ACTION_RECEIVE_BACK)
@@ -313,7 +318,7 @@ class TestRebuildJob(RebuildFixtures):
 
 		self.assertEqual(self.move(job, stages.ACTION_SHIP).status, stages.SHIPPED)
 
-	def test_no_fix_unit_bills_nothing(self):
+	def test_no_fix_unit_bills_nothing(self) -> None:
 		job = self.request().name
 		self.move(job, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_HAND_OFF)
 		doc = self.move(job, stages.ACTION_RECEIVE_BACK, stages.ACTION_NO_FIX, stages.ACTION_SHIP)
@@ -322,7 +327,7 @@ class TestRebuildJob(RebuildFixtures):
 		self.assertIsNone(doc.purchase_invoice)
 		self.assertFalse(frappe.db.exists("Purchase Invoice", {"bill_no": job}))
 
-	def test_unpriced_payable_is_left_as_a_draft(self):
+	def test_unpriced_payable_is_left_as_a_draft(self) -> None:
 		job = self.request(unit="ECS", rush=0).name
 		self.move(job, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_HAND_OFF)
 		doc = self.move(job, stages.ACTION_RECEIVE_BACK, stages.ACTION_PASS)

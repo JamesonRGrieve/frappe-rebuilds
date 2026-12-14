@@ -9,9 +9,12 @@ from erpnext.tests.utils import ERPNextTestSuite
 
 from rebuilds import install, stages
 
+# The DocTypes the app's fixtures link back to the job (fixtures/custom_field.json).
+LINKED = ("Warranty Claim", "Timesheet Detail")
+
 
 class TestRebuildInstall(ERPNextTestSuite):
-	def test_install_restores_what_is_missing(self):
+	def test_install_restores_what_is_missing(self) -> None:
 		frappe.delete_doc("Workflow", install.WORKFLOW, force=True, ignore_permissions=True)
 		frappe.delete_doc(
 			"Workflow Action Master", stages.ACTION_RECEIVE, force=True, ignore_permissions=True
@@ -25,13 +28,13 @@ class TestRebuildInstall(ERPNextTestSuite):
 		workflow = frappe.get_doc("Workflow", install.WORKFLOW)
 		self.assertEqual(len(workflow.transitions), len(stages.TRANSITIONS))
 
-	def test_migrate_leaves_the_sites_workflow_alone(self):
+	def test_migrate_leaves_the_sites_workflow_alone(self) -> None:
 		frappe.db.set_value("Workflow", install.WORKFLOW, "send_email_alert", 1)
 		install.after_migrate()
 		self.assertEqual(frappe.db.get_value("Workflow", install.WORKFLOW, "send_email_alert"), 1)
 
-	def test_warranty_and_labour_link_back_to_the_job(self):
-		for doctype in install.CUSTOM_FIELDS:
+	def test_warranty_and_labour_link_back_to_the_job(self) -> None:
+		for doctype in LINKED:
 			field = frappe.get_meta(doctype).get_field("rebuild_job")
 			self.assertEqual((field.fieldtype, field.options), ("Link", install.JOB_DOCTYPE), doctype)
 			self.assertEqual(

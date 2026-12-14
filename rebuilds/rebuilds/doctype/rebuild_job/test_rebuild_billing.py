@@ -30,7 +30,7 @@ class TestRebuildBilling(RebuildFixtures):
 			.name
 		)
 
-	def test_the_crm_business_names_the_billing_company(self):
+	def test_the_crm_business_names_the_billing_company(self) -> None:
 		other = frappe.db.get_value("Company", {"name": ["!=", self.company]}, "name")
 		self.assertTrue(other)
 		self.change_service(crm_business=self.business(other))
@@ -38,7 +38,7 @@ class TestRebuildBilling(RebuildFixtures):
 		self.change_service(crm_business=self.business(other, valid_to=PAST))
 		self.assertEqual(billing.company_for(self.service, nowdate()), self.company)
 
-	def test_a_job_is_billed_once(self):
+	def test_a_job_is_billed_once(self) -> None:
 		doc = self.to_post_tested(self.request().name)
 		billed = (doc.customer, doc.sales_invoice, doc.payment_request, doc.purchase_invoice)
 		billing.bill(doc, self.service)
@@ -46,20 +46,20 @@ class TestRebuildBilling(RebuildFixtures):
 		self.assertEqual((doc.customer, doc.sales_invoice, doc.payment_request, doc.purchase_invoice), billed)
 		self.assertEqual(frappe.db.count("Purchase Invoice", {"bill_no": doc.name}), 1)
 
-	def test_a_job_that_names_its_customer_keeps_it(self):
+	def test_a_job_that_names_its_customer_keeps_it(self) -> None:
 		job = self.request()
 		customer = billing.new_customer(job)
 		job.customer = customer
 		self.assertEqual(billing.ensure_customer(job), customer)
 
-	def test_a_returning_customer_is_linked_at_intake(self):
+	def test_a_returning_customer_is_linked_at_intake(self) -> None:
 		email = f"{frappe.generate_hash(length=8)}@example.com"
 		first = self.request(email=email)
 		self.assertTrue(first.customer)
 		self.assertEqual(self.request(email=email).customer, first.customer)
 		self.assertEqual(billing.ensure_customer(first), first.customer)
 
-	def test_a_contact_without_a_customer_gets_one(self):
+	def test_a_contact_without_a_customer_gets_one(self) -> None:
 		email = f"{frappe.generate_hash(length=8)}@example.com"
 		contact = frappe.get_doc({"doctype": "Contact", "first_name": "Walk-in"})
 		contact.add_email(email, is_primary=True)
@@ -68,7 +68,7 @@ class TestRebuildBilling(RebuildFixtures):
 		links = frappe.get_doc("Contact", contact.name).links
 		self.assertEqual([(row.link_doctype, row.link_name) for row in links], [("Customer", customer)])
 
-	def test_a_new_customer_on_a_site_with_no_selling_defaults(self):
+	def test_a_new_customer_on_a_site_with_no_selling_defaults(self) -> None:
 		frappe.db.set_single_value("Selling Settings", {"customer_group": None, "territory": None})
 		frappe.clear_document_cache("Selling Settings", "Selling Settings")
 		email = f"{frappe.generate_hash(length=8)}@example.com"
@@ -79,7 +79,7 @@ class TestRebuildBilling(RebuildFixtures):
 		contact = frappe.db.get_value("Contact Email", {"email_id": email}, "parent")
 		self.assertEqual(frappe.db.get_value("Contact", contact, "phone"), "+1 403 555 0100")
 
-	def test_the_services_gateway_account_takes_the_payment(self):
+	def test_the_services_gateway_account_takes_the_payment(self) -> None:
 		self.service.payment_gateway_account = "Rebuilds Gateway"
 		invoice = frappe._dict(doctype="Sales Invoice", name="ACC-SINV-REBUILDS")
 		target = "erpnext.accounts.doctype.payment_request.payment_request.make_payment_request"
@@ -87,7 +87,7 @@ class TestRebuildBilling(RebuildFixtures):
 			self.assertEqual(billing.request_payment(self.request(), self.service, invoice), "request")
 		self.assertEqual(make.call_args.kwargs["payment_gateway_account"], "Rebuilds Gateway")
 
-	def test_payments_that_dont_settle_a_billed_job_leave_it(self):
+	def test_payments_that_dont_settle_a_billed_job_leave_it(self) -> None:
 		doc = self.to_post_tested(self.request().name)
 		billing.payment_entry_submitted(
 			frappe._dict(

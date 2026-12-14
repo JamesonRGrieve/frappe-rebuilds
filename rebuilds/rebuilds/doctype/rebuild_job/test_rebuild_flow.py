@@ -39,12 +39,12 @@ class TestRebuildFlow(RebuildFixtures):
 		)
 		frappe.db.commit()
 
-	def test_a_closed_service_refuses_requests(self):
+	def test_a_closed_service_refuses_requests(self) -> None:
 		self.change_service(enabled=0)
 		with self.assertRaisesRegex(frappe.ValidationError, "isn't taking requests"):
 			self.request()
 
-	def test_an_unpriced_unit_is_asked_about_and_never_billed(self):
+	def test_an_unpriced_unit_is_asked_about_and_never_billed(self) -> None:
 		unpriced = self.item("Tier 4")
 		self.service.append("units", {"unit": "PCM", "item": unpriced})
 		self.change_service()
@@ -59,7 +59,7 @@ class TestRebuildFlow(RebuildFixtures):
 		self.assertIsNone(doc.payment_request)
 		self.assertEqual(frappe.db.get_value("Purchase Invoice", doc.purchase_invoice, "docstatus"), 0)
 
-	def test_rush_and_border_fees_need_their_items(self):
+	def test_rush_and_border_fees_need_their_items(self) -> None:
 		self.change_service(rush_item=None, border_fee_item=None, rebuilder=None)
 		job = self.request(rush=1)
 		self.assertEqual(flt(job.quoted_price), TIER_PRICE)
@@ -70,7 +70,7 @@ class TestRebuildFlow(RebuildFixtures):
 		self.assertEqual(flt(invoice.grand_total), TIER_PRICE)
 		self.assertIsNone(doc.purchase_invoice)
 
-	def test_a_service_with_no_sender_or_alerts_still_takes_requests(self):
+	def test_a_service_with_no_sender_or_alerts_still_takes_requests(self) -> None:
 		self.change_service(email_account=None, alert_emails=[])
 		self.assertIsNone(util.sender_of(self.service))
 		before = email_count()
@@ -78,7 +78,7 @@ class TestRebuildFlow(RebuildFixtures):
 		self.assertEqual(email_count(), before)
 		self.assertEqual(self.request().status, "Requested")
 
-	def test_the_lead_names_its_source_and_public_site(self):
+	def test_the_lead_names_its_source_and_public_site(self) -> None:
 		# Frappe CRM ships the Website lead source.
 		self.assertTrue(frappe.db.exists("CRM Lead Source", jobs.CRM_LEAD_SOURCE))
 		self.change_service(public_site=PUBLIC_SITE)
@@ -87,16 +87,16 @@ class TestRebuildFlow(RebuildFixtures):
 		)
 		self.assertEqual((lead.source, lead.public_site), (jobs.CRM_LEAD_SOURCE, PUBLIC_SITE))
 
-	def test_the_lead_has_no_source_where_the_site_has_none(self):
+	def test_the_lead_has_no_source_where_the_site_has_none(self) -> None:
 		frappe.delete_doc("CRM Lead Source", jobs.CRM_LEAD_SOURCE, force=True, ignore_permissions=True)
 		lead = self.request().crm_lead
 		self.assertFalse(frappe.db.get_value("CRM Lead", lead, "source"))
 
-	def test_no_lead_without_the_crm(self):
+	def test_no_lead_without_the_crm(self) -> None:
 		with patch.object(jobs, "CRM_LEAD", unique("No Such DocType")):
 			self.assertIsNone(self.request().crm_lead)
 
-	def test_a_lead_that_fails_is_logged_and_the_request_kept(self):
+	def test_a_lead_that_fails_is_logged_and_the_request_kept(self) -> None:
 		with patch.object(CRMLead, "insert", side_effect=frappe.ValidationError("refused")):
 			job = self.request()
 		self.assertTrue(frappe.db.exists("Rebuild Job", job.name))

@@ -1,0 +1,29 @@
+[
+ {
+  "doctype": "Custom Field",
+  "dt": "Warranty Claim",
+  "fieldname": "rebuild_job",
+  "fieldtype": "Link",
+  "insert_after": "serial_no",
+  "label": "Rebuild Job",
+  "modified": "2026-12-14 15:30:00.000000",
+  "module": "Rebuilds",
+  "name": "Warranty Claim-rebuild_job",
+  "options": "Rebuild Job",
+  "search_index": 1
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Timesheet Detail",
+  "fieldname": "rebuild_job",
+  "fieldtype": "Link",
+  "in_list_view": 1,
+  "insert_after": "activity_type",
+  "label": "Rebuild Job",
+  "modified": "2026-12-14 15:30:00.000000",
+  "module": "Rebuilds",
+  "name": "Timesheet Detail-rebuild_job",
+  "options": "Rebuild Job",
+  "search_index": 1
+ }
+]
