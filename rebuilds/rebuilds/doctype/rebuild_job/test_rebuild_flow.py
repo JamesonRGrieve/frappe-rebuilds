@@ -11,7 +11,6 @@ import frappe
 from crm.fcrm.doctype.crm_lead.crm_lead import CRMLead
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import flt
-
 from rebuilds import jobs, util
 from rebuilds.rebuilds.doctype.rebuild_job.test_rebuild_job import (
 	ALERT_EMAIL,

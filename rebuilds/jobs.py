@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 import frappe
 from frappe import _
 from frappe.utils import flt, fmt_money, get_url_to_form
-
 from rebuilds import billing, own_stock, stages
 from rebuilds.util import alert, as_administrator, sender_of
 

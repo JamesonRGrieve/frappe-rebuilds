@@ -19,12 +19,15 @@ jobs:
       # digest frappe-payment-moneris's workflow already uses.
       image: docker.io/frappe/erpnext@sha256:9126e46a87c021049d1a2db50c4725e22318861806fa02b8a9efc0567e37abf6
       options: --user 0
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - name: Install git and node
         run: |
           echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4
           apt-get update -qq && apt-get install -y -qq --no-install-recommends git nodejs >/dev/null
       - uses: https://code.forgejo.org/actions/checkout@v4
+        # The whole history, so a soft fork's tools/ci.sh UPSTREAM_BASE is in the checkout (fork mode diffs against it).
+        with:
+          fetch-depth: 0
       - name: Lint, install, migrate, tests with coverage, uninstall
         run: bash tools/ci.sh

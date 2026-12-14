@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 import frappe
 from frappe.utils import nowdate
-
 from rebuilds import billing, stages
 from rebuilds.rebuilds.doctype.rebuild_job.test_rebuild_job import RebuildFixtures, unique
 

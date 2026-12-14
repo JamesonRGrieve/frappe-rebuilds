@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import frappe
 from erpnext.tests.utils import ERPNextTestSuite
-
 from rebuilds import install, stages
 
 # The DocTypes the app's fixtures link back to the job (fixtures/custom_field.json).

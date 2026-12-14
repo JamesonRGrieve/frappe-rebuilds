@@ -21,13 +21,11 @@ import frappe
 from frappe import _
 from frappe.model.workflow import apply_workflow
 from frappe.utils import flt, get_url_to_form, nowdate
-
 from rebuilds import stages
 from rebuilds.util import alert, as_administrator
 
 if TYPE_CHECKING:
 	from frappe.model.document import Document
-
 	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
 	from rebuilds.rebuilds.doctype.rebuild_service.rebuild_service import RebuildService
 

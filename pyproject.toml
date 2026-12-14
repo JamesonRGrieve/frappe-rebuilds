@@ -23,6 +23,19 @@ build-backend = "flit_core.buildapi"
 [tool.bench.frappe-dependencies]
 frappe = ">=16.0.0,<17.0.0"
 
+[tool.basedpyright]
+# Python stack standard and the operator's 2026-12-14 order (full type coverage): strict, with the error count a
+# one-way ratchet to zero in tools/ratchet.py (.ratchet-baseline.json).
+typeCheckingMode = "strict"
+pythonVersion = "3.14"
+include = ["rebuilds", "tools"]
+# The shared Frappe and ERPNext stubs (tools/types/python, partial stub packages: whatever they leave out is read
+# from frappe's and erpnext's own source). They are the reference's, copied verbatim, so they are not measured here.
+stubPath = "tools/types/python"
+exclude = ["tools/types/python"]
+reportMissingTypeStubs = "error"
+reportUnnecessaryTypeIgnoreComment = "error"
+
 [tool.ruff]
 line-length = 110
 target-version = "py314"
@@ -32,6 +45,14 @@ select = ["F", "E", "W", "I", "UP", "B"]
 ignore = ["E101", "W191", "E501"]
 # The controllers' generated field blocks annotate Selects as DF.Literal[...]; ruff reads DF as typing.
 typing-modules = ["frappe.types.DF"]
+
+[tool.ruff.lint.isort]
+# frappe's TypeExporter writes a controller's TYPE_CHECKING imports as one block sorted as text; keeping frappe, the
+# apps rebuilds runs with (its DEPS) and rebuilds in one section makes that block pass I001 (the nhw reference).
+section-order = ["future", "standard-library", "third-party", "frappe", "first-party", "local-folder"]
+
+[tool.ruff.lint.isort.sections]
+frappe = ["frappe", "erpnext", "payments", "crm", "public_site_router", "crm_multi_company", "rebuilds"]
 
 [tool.ruff.format]
 quote-style = "double"

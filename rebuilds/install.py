@@ -14,7 +14,6 @@ so every migrate converges it and the uninstall removes it with the app.
 from __future__ import annotations
 
 import frappe
-
 from rebuilds import stages
 
 ROLE = "Rebuilds Manager"

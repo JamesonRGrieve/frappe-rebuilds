@@ -13,7 +13,6 @@ from unittest.mock import patch
 import frappe
 from frappe.model.workflow import WorkflowTransitionError, apply_workflow
 from frappe.utils import flt
-
 from rebuilds import jobs, own_stock, stages
 from rebuilds.rebuilds.doctype.rebuild_job.test_rebuild_job import (
 	ALERT_EMAIL,

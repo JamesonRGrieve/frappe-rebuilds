@@ -19,7 +19,6 @@ class RebuildService(Document):
 
 	if TYPE_CHECKING:
 		from frappe.types import DF
-
 		from rebuilds.rebuilds.doctype.rebuild_alert_address.rebuild_alert_address import RebuildAlertAddress
 		from rebuilds.rebuilds.doctype.rebuild_service_unit.rebuild_service_unit import RebuildServiceUnit
 		from rebuilds.rebuilds.doctype.rebuild_shipping_instruction.rebuild_shipping_instruction import (

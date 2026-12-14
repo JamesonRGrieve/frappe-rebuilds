@@ -16,7 +16,6 @@ from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_ent
 from erpnext.tests.utils import ERPNextTestSuite
 from frappe.model.workflow import apply_workflow
 from frappe.utils import flt
-
 from rebuilds import billing, install, jobs, stages
 
 if TYPE_CHECKING:

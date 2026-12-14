@@ -28,12 +28,10 @@ from typing import TYPE_CHECKING, TypedDict
 import frappe
 from frappe import _
 from frappe.utils import flt, nowdate
-
 from rebuilds import billing, stages
 
 if TYPE_CHECKING:
 	from frappe.model.document import Document
-
 	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
 	from rebuilds.rebuilds.doctype.rebuild_service.rebuild_service import RebuildService
 

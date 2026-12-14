@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import frappe
-
 from rebuilds.rebuilds.doctype.rebuild_job.test_rebuild_job import ALERT_EMAIL, RebuildFixtures
 
 
