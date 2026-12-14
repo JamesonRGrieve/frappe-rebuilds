@@ -79,6 +79,7 @@ def ensure_workflow() -> None:
 					"state": t.state,
 					"action": t.action,
 					"next_state": t.next_state,
+					"condition": t.condition,
 					"allowed": ROLE,
 					"allow_self_approval": 1,
 				}

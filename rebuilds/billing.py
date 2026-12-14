@@ -157,7 +157,10 @@ def make_payable(job: RebuildJob, service: RebuildService, company: str, on: str
 			"currency": frappe.db.get_value("Price List", service.buying_price_list, "currency")
 			if service.buying_price_list
 			else None,
-			"remarks": _("Rebuild {0}: {1} for {2}").format(job.name, job.unit, job.customer_name),
+			# An own-stock job has no customer; its remark names the unit's Item instead.
+			"remarks": _("Rebuild {0}: {1} for {2}").format(
+				job.name, job.unit, job.customer_name or job.item_code
+			),
 		}
 	)
 	payable.append("items", {"item_code": job.tier_item, "qty": 1})

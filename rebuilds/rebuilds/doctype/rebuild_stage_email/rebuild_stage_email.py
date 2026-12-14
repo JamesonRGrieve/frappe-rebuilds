@@ -24,6 +24,8 @@ class RebuildStageEmail(Document):
 			"Post-tested",
 			"Paid",
 			"Shipped",
+			"Approved",
+			"Returned to Stock",
 			"No Fix",
 			"Cancelled",
 		]

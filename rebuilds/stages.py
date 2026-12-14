@@ -17,6 +17,9 @@ RECEIVED_BACK = "Received Back"
 POST_TESTED = "Post-tested"
 PAID = "Paid"
 SHIPPED = "Shipped"
+# Own stock only: the refurbished unit is approved, then goes back into stock at its new value.
+APPROVED = "Approved"
+RETURNED_TO_STOCK = "Returned to Stock"
 NO_FIX = "No Fix"
 CANCELLED = "Cancelled"
 
@@ -29,9 +32,15 @@ STATES: tuple[str, ...] = (
 	POST_TESTED,
 	PAID,
 	SHIPPED,
+	APPROVED,
+	RETURNED_TO_STOCK,
 	NO_FIX,
 	CANCELLED,
 )
+
+# Where a job's unit comes from (Rebuild Job `source`): a customer's, or the company's own stock.
+CUSTOMER = "Customer"
+OWN_STOCK = "Own Stock"
 
 # Workflow State indicator styles (Frappe's Workflow State "style" options).
 STYLES: dict[str, str] = {
@@ -43,6 +52,8 @@ STYLES: dict[str, str] = {
 	POST_TESTED: "Warning",
 	PAID: "Success",
 	SHIPPED: "Success",
+	APPROVED: "Primary",
+	RETURNED_TO_STOCK: "Success",
 	NO_FIX: "Danger",
 	CANCELLED: "Inverse",
 }
@@ -56,6 +67,12 @@ ACTION_NO_FIX = "No Fix"
 ACTION_MARK_PAID = "Mark Paid"
 ACTION_SHIP = "Ship"
 ACTION_CANCEL = "Cancel Request"
+ACTION_APPROVE = "Approve"
+ACTION_RETURN_TO_STOCK = "Return to Stock"
+
+# Workflow transition conditions (Frappe evaluates them against the job as `doc`).
+IF_CUSTOMER = f'doc.source != "{OWN_STOCK}"'
+IF_OWN_STOCK = f'doc.source == "{OWN_STOCK}"'
 
 
 @dataclass(frozen=True)
@@ -63,6 +80,7 @@ class Transition:
 	state: str
 	action: str
 	next_state: str
+	condition: str | None = None
 
 
 TRANSITIONS: tuple[Transition, ...] = (
@@ -74,15 +92,19 @@ TRANSITIONS: tuple[Transition, ...] = (
 	Transition(HANDED_OFF, ACTION_RECEIVE_BACK, RECEIVED_BACK),
 	Transition(RECEIVED_BACK, ACTION_PASS, POST_TESTED),
 	Transition(RECEIVED_BACK, ACTION_NO_FIX, NO_FIX),
-	Transition(POST_TESTED, ACTION_MARK_PAID, PAID),
-	Transition(PAID, ACTION_SHIP, SHIPPED),
-	Transition(NO_FIX, ACTION_SHIP, SHIPPED),
+	Transition(POST_TESTED, ACTION_MARK_PAID, PAID, IF_CUSTOMER),
+	Transition(PAID, ACTION_SHIP, SHIPPED, IF_CUSTOMER),
+	Transition(NO_FIX, ACTION_SHIP, SHIPPED, IF_CUSTOMER),
+	Transition(POST_TESTED, ACTION_APPROVE, APPROVED, IF_OWN_STOCK),
+	Transition(APPROVED, ACTION_RETURN_TO_STOCK, RETURNED_TO_STOCK, IF_OWN_STOCK),
+	Transition(NO_FIX, ACTION_RETURN_TO_STOCK, RETURNED_TO_STOCK, IF_OWN_STOCK),
 )
 
 ACTIONS: tuple[str, ...] = tuple(dict.fromkeys(t.action for t in TRANSITIONS))
 
 # Entering this stage bills the job: the customer's invoice with its payment link, and the rebuilder's
-# payable. A unit that can't be fixed never reaches it, so it is neither invoiced nor paid for.
+# payable. A unit that can't be fixed never reaches it, so it is neither invoiced nor paid for. An own-stock job
+# gets only the payable here, and a Quality Inspection that must be accepted before the unit is approved.
 BILLING_STATE = POST_TESTED
 
 

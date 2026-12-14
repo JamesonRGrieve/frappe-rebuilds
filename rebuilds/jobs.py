@@ -10,7 +10,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, fmt_money, get_url_to_form
 
-from rebuilds import billing, stages
+from rebuilds import billing, own_stock, stages
 from rebuilds.util import alert, as_administrator, sender_of
 
 if TYPE_CHECKING:
@@ -22,6 +22,11 @@ CRM_LEAD_SOURCE = "Website"
 # Apps that know what a job is for (rebuilds_vehicles: the customer's vehicle) name it for the job's title: each
 # hook path is called with the job after every validate and returns a short label, or None.
 SUBJECT_HOOK = "rebuild_job_subject"
+# Apps that react to a job's stages (Reconditioning: the unit's status) are called with (job, stage) after
+# rebuilds' own side effects, as the session user.
+STAGE_HOOK = "rebuild_stage_entered"
+# The own-stock records the app fills itself; a new job's values for them are never taken.
+OWN_STOCK_RECORDS = ("out_entry", "return_entry", "quality_inspection", "approved_by", "capitalised_cost")
 
 
 def subject(job: RebuildJob) -> str:
@@ -78,15 +83,19 @@ def prepare_request(job: RebuildJob) -> None:
 	job.tier_item = row.item
 	job.status = stages.REQUESTED
 	job.currency = service.price_list_currency()
-	job.quoted_price = quote(service, row.item, bool(job.rush))
-	job.shipping_instructions = service.instructions_for(job.country)
-	cleared = ["crm_lead", "sales_invoice", "payment_request", "purchase_invoice"]
-	# A visitor's form never picks a Customer; staff entering a job at the desk pick the existing one, which intake
-	# then keeps instead of making a duplicate ("Avery Lindqvist - 1").
+	cleared = ["crm_lead", "sales_invoice", "payment_request", "purchase_invoice", *OWN_STOCK_RECORDS]
+	# A visitor's form never picks a Customer or asks for an own-stock job; staff entering a job at the desk pick
+	# the existing Customer, which intake then keeps instead of making a duplicate ("Avery Lindqvist - 1").
 	if frappe.session.user == "Guest":
 		cleared.append("customer")
+		job.source = stages.CUSTOMER
 	for field in cleared:
 		job.set(field, None)
+	if own_stock.is_own_stock(job):
+		own_stock.prepare(job, service)
+	else:
+		job.quoted_price = quote(service, row.item, bool(job.rush))
+		job.shipping_instructions = service.instructions_for(job.country)
 
 
 def request_received(job: RebuildJob) -> None:
@@ -96,6 +105,15 @@ def request_received(job: RebuildJob) -> None:
 	links to the customer's record from the start; what the visitor typed stays on the job as they typed it.
 	"""
 	service = service_of(job)
+	if own_stock.is_own_stock(job):
+		alert(
+			service,
+			_("New own-stock rebuild {0}: {1}").format(job.name, job.unit),
+			_("{0} {1} from {2}. {3}").format(
+				job.item_code, job.serial_no or "", job.warehouse, get_url_to_form(job.doctype, job.name)
+			),
+		)
+		return
 	with as_administrator():
 		billing.ensure_customer(job)
 		make_crm_lead(job, service)
@@ -117,12 +135,17 @@ def request_received(job: RebuildJob) -> None:
 
 
 def entered(job: RebuildJob, stage: str) -> None:
-	"""Run what a stage does when a job enters it."""
+	"""Run what a stage does when a job enters it, then the installed apps' `rebuild_stage_entered` hooks."""
 	service = service_of(job)
 	with as_administrator():
-		send_stage_email(job, service, stage)
-		if stage == stages.BILLING_STATE:
-			billing.bill(job, service)
+		if own_stock.is_own_stock(job):
+			own_stock.entered(job, service, stage)
+		else:
+			send_stage_email(job, service, stage)
+			if stage == stages.BILLING_STATE:
+				billing.bill(job, service)
+	for path in frappe.get_hooks(STAGE_HOOK):
+		frappe.get_attr(path)(job, stage)
 
 
 def price_text(job: RebuildJob) -> str:

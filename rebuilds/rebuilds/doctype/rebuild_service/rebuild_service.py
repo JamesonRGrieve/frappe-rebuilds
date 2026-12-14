@@ -28,6 +28,7 @@ class RebuildService(Document):
 		from rebuilds.rebuilds.doctype.rebuild_stage_email.rebuild_stage_email import RebuildStageEmail
 
 		alert_emails: DF.Table[RebuildAlertAddress]
+		approver_role: DF.Link | None
 		border_fee_item: DF.Link | None
 		buying_price_list: DF.Link | None
 		company: DF.Link
@@ -37,6 +38,7 @@ class RebuildService(Document):
 		payment_gateway_account: DF.Link | None
 		public_site: DF.Data | None
 		rebuilder: DF.Link | None
+		refurb_warehouse: DF.Link | None
 		rush_item: DF.Link | None
 		selling_price_list: DF.Link
 		service_name: DF.Data

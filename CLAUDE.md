@@ -16,6 +16,10 @@ Public Sites) are the standard; this file adds repo specifics only.
   the instant reply, CRM lead and alert, and what entering a stage does.
 - `billing.py`: Customer/Contact, Sales Invoice, Payment Request, Purchase Invoice, and the Payment Entry
   hook that moves a job to Paid.
+- `own_stock.py`: own-stock refurbishment (`source` Own Stock): transfers to and from the service's
+  refurbishment warehouse, the In Process Quality Inspection, approval by the service's approver role, and the
+  return's additional costs (the rebuilder payable plus `rebuild_own_stock_costs` hooks) that raise the unit's
+  valuation. ERPNext allows a Landed Cost Voucher only on Manufacture/Repack Stock Entries, so none is used.
 - `util.py`: `as_administrator()` (requests arrive as Guest), sender and alert helpers.
 
 ## Rules

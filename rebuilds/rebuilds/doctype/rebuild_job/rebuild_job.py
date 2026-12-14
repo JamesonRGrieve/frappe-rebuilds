@@ -5,7 +5,7 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import now_datetime
 
-from rebuilds import jobs
+from rebuilds import jobs, own_stock, stages
 
 TITLE_SEPARATOR = " · "
 
@@ -19,26 +19,34 @@ class RebuildJob(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		approved_by: DF.Link | None
 		border_fees: DF.Currency
+		capitalised_cost: DF.Currency
 		condition: DF.Literal["", "Preventative", "Failed"]
 		core_credit: DF.Currency
-		country: DF.Link
+		country: DF.Link | None
 		crm_lead: DF.Data | None
 		currency: DF.Link | None
 		customer: DF.Link | None
-		customer_name: DF.Data
+		customer_name: DF.Data | None
 		due_date: DF.Date | None
-		email: DF.Data
+		email: DF.Data | None
+		item_code: DF.Link | None
 		notes: DF.SmallText | None
+		out_entry: DF.Link | None
 		payment_request: DF.Link | None
 		phone: DF.Data | None
 		purchase_invoice: DF.Link | None
+		quality_inspection: DF.Link | None
 		quoted_price: DF.Currency
 		return_address: DF.SmallText | None
+		return_entry: DF.Link | None
 		rush: DF.Check
 		sales_invoice: DF.Link | None
+		serial_no: DF.Link | None
 		service: DF.Link
 		shipping_instructions: DF.TextEditor | None
+		source: DF.Literal["Customer", "Own Stock"]
 		stage_since: DF.Datetime | None
 		status: DF.Literal[
 			"Requested",
@@ -49,6 +57,8 @@ class RebuildJob(Document):
 			"Post-tested",
 			"Paid",
 			"Shipped",
+			"Approved",
+			"Returned to Stock",
 			"No Fix",
 			"Cancelled",
 		]
@@ -59,6 +69,7 @@ class RebuildJob(Document):
 		tracking_in: DF.Data | None
 		tracking_out: DF.Data | None
 		unit: DF.Data
+		warehouse: DF.Link | None
 	# end: auto-generated types
 
 	def validate(self) -> None:
@@ -78,6 +89,9 @@ class RebuildJob(Document):
 		before = self.get_doc_before_save()
 		if not before or before.status != self.status:
 			self.stage_since = now_datetime()
+			# As the session user, before the stage's side effects: approval is the approver role's alone.
+			if self.status == stages.APPROVED:
+				own_stock.approve(self, jobs.service_of(self))
 
 	def after_insert(self) -> None:
 		jobs.request_received(self)

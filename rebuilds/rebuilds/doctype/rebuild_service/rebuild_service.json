@@ -27,7 +27,10 @@
   "shipping_section",
   "shipping",
   "emails_section",
-  "stage_emails"
+  "stage_emails",
+  "own_stock_section",
+  "refurb_warehouse",
+  "approver_role"
  ],
  "fields": [
   {
@@ -167,10 +170,30 @@
    "fieldtype": "Table",
    "label": "Stage Emails",
    "options": "Rebuild Stage Email"
+  },
+  {
+   "fieldname": "own_stock_section",
+   "fieldtype": "Section Break",
+   "label": "Own stock"
+  },
+  {
+   "description": "Own-stock units sit here while they are refurbished.",
+   "fieldname": "refurb_warehouse",
+   "fieldtype": "Link",
+   "label": "Refurbishment Warehouse",
+   "options": "Warehouse"
+  },
+  {
+   "default": "Stock Manager",
+   "description": "Only this role approves a refurbished own-stock unit back into stock.",
+   "fieldname": "approver_role",
+   "fieldtype": "Link",
+   "label": "Approver Role",
+   "options": "Role"
   }
  ],
  "links": [],
- "modified": "2026-12-10 18:00:00.000000",
+ "modified": "2026-12-14 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Rebuilds",
  "name": "Rebuild Service",

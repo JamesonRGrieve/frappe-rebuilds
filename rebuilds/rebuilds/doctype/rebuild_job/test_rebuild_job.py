@@ -226,14 +226,16 @@ class TestRebuildJob(RebuildFixtures):
 		workflow = frappe.get_doc("Workflow", install.WORKFLOW)
 		self.assertEqual(workflow.workflow_state_field, install.STATE_FIELD)
 		self.assertEqual(
-			{(t.state, t.action, t.next_state) for t in workflow.transitions},
-			{(t.state, t.action, t.next_state) for t in stages.TRANSITIONS},
+			{(t.state, t.action, t.next_state, t.condition or None) for t in workflow.transitions},
+			{(t.state, t.action, t.next_state, t.condition) for t in stages.TRANSITIONS},
 		)
 
 	def test_next_state_follows_the_table(self) -> None:
 		self.assertEqual(stages.next_state(stages.RECEIVED_BACK, stages.ACTION_NO_FIX), stages.NO_FIX)
 		self.assertIsNone(stages.next_state(stages.NO_FIX, stages.ACTION_MARK_PAID))
-		self.assertEqual(stages.actions_from(stages.POST_TESTED), [stages.ACTION_MARK_PAID])
+		self.assertEqual(
+			stages.actions_from(stages.POST_TESTED), [stages.ACTION_MARK_PAID, stages.ACTION_APPROVE]
+		)
 
 	def test_guest_request_is_quoted_and_answered(self) -> None:
 		job = self.request()
