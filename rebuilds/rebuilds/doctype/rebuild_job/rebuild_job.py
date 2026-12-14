@@ -29,10 +29,6 @@ class RebuildJob(Document):
 		customer_name: DF.Data
 		due_date: DF.Date | None
 		email: DF.Data
-		emissions: DF.Data | None
-		engine: DF.Data | None
-		key_light_colour: DF.Data | None
-		model: DF.Data | None
 		notes: DF.SmallText | None
 		payment_request: DF.Link | None
 		phone: DF.Data | None
@@ -63,8 +59,6 @@ class RebuildJob(Document):
 		tracking_in: DF.Data | None
 		tracking_out: DF.Data | None
 		unit: DF.Data
-		vehicle: DF.Data | None
-		year: DF.Data | None
 	# end: auto-generated types
 
 	def validate(self) -> None:
@@ -72,16 +66,14 @@ class RebuildJob(Document):
 			jobs.prepare_request(self)
 
 	def before_save(self) -> None:
-		# After every validate hook, so a field another app fills on validate (a decoded VIN's year and model)
-		# is in the vehicle and the title.
+		# After every validate hook, so what another app fills on validate (a decoded VIN's year) is in the
+		# subject and the title.
 		# Fetched here, not by fetch_from alone: frappe fetches before validate, and validate picks the tier.
 		self.tier_item_name = self.tier_item and frappe.db.get_value("Item", self.tier_item, "item_name")
-		parts = (self.year, self.model, self.engine)
-		self.vehicle = " ".join(part.strip() for part in parts if part and part.strip())
 		service = frappe.db.get_value("Rebuild Service", self.service, "service_name")
 		# The job number leads: the list hides its clipped ID column, and customers quote the number.
 		self.title = TITLE_SEPARATOR.join(
-			part for part in (self.name, service, self.customer_name, self.vehicle) if part
+			part for part in (self.name, service, self.customer_name, jobs.subject(self)) if part
 		)
 		before = self.get_doc_before_save()
 		if not before or before.status != self.status:

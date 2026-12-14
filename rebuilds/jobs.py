@@ -19,6 +19,15 @@ if TYPE_CHECKING:
 
 CRM_LEAD = "CRM Lead"
 CRM_LEAD_SOURCE = "Website"
+# Apps that know what a job is for (rebuilds_vehicles: the customer's vehicle) name it for the job's title: each
+# hook path is called with the job after every validate and returns a short label, or None.
+SUBJECT_HOOK = "rebuild_job_subject"
+
+
+def subject(job: RebuildJob) -> str:
+	"""What the job is for, as the installed apps' `rebuild_job_subject` hooks name it; empty with none."""
+	labels = (frappe.get_attr(path)(job) for path in frappe.get_hooks(SUBJECT_HOOK))
+	return " ".join(label.strip() for label in labels if label and label.strip())
 
 
 def service_of(job: RebuildJob) -> RebuildService:

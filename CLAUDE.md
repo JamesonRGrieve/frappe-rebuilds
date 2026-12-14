@@ -12,7 +12,7 @@ Public Sites) are the standard; this file adds repo specifics only.
   if the Select options drift from it.
 - `install.py`: role, Workflow States, Workflow Action Masters and the Workflow, created if missing on
   install and migrate (never overwritten).
-- `jobs.py`: request preparation (unit → tier Item, quote, shipping instructions, forged fields cleared),
+- `jobs.py`: the job's subject (what it is for) from other apps' `rebuild_job_subject` hooks, request preparation (unit → tier Item, quote, shipping instructions, forged fields cleared),
   the instant reply, CRM lead and alert, and what entering a stage does.
 - `billing.py`: Customer/Contact, Sales Invoice, Payment Request, Purchase Invoice, and the Payment Entry
   hook that moves a job to Paid.
@@ -23,6 +23,8 @@ Public Sites) are the standard; this file adds repo specifics only.
 - Every ERPNext document is written inside `as_administrator()`, after the app's own checks.
 - Nothing is billed at zero: an unpriced line leaves the document a draft and alerts a person.
 - A no-fix unit never reaches the billing stage.
+- No vehicle fields here (audit rule 5): the vehicle is rebuilds_vehicles' rbv_ fields, and it names the job's
+  subject through `rebuild_job_subject = ["<dotted path>"]`, a function of the job returning a label or None.
 - Builds, lint and tests run on a runner lane granted by Chief of Staff, never on the desktop.
 
 ## Testing

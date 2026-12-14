@@ -17,7 +17,7 @@ from erpnext.tests.utils import ERPNextTestSuite
 from frappe.model.workflow import apply_workflow
 from frappe.utils import flt
 
-from rebuilds import billing, install, stages
+from rebuilds import billing, install, jobs, stages
 
 if TYPE_CHECKING:
 	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
@@ -38,6 +38,16 @@ ELSEWHERE_TEXT = "Ship by courier and mark it as a repair return."
 
 def unique(prefix: str) -> str:
 	return f"{prefix} {frappe.generate_hash(length=6)}"
+
+
+def subject_1970(job: RebuildJob) -> str:
+	"""A `rebuild_job_subject` hook, as rebuilds_vehicles' names the customer's vehicle."""
+	return " 1970 Challenger "
+
+
+def no_subject(job: RebuildJob) -> None:
+	"""A `rebuild_job_subject` hook with nothing to say about this job."""
+	return None
 
 
 class RebuildFixtures(ERPNextTestSuite):
@@ -239,13 +249,19 @@ class TestRebuildJob(RebuildFixtures):
 		self.assertTrue(self.queued_to(ALERT_EMAIL))
 		self.assertEqual(frappe.db.get_value("Customer", job.customer, "customer_name"), "Test Customer")
 
-	def test_the_job_reads_as_service_customer_and_vehicle(self) -> None:
+	def test_the_job_reads_as_service_customer_and_subject(self) -> None:
 		job = self.request()
 		self.assertEqual(job.title, f"{job.name} · {self.service.service_name} · Test Customer")
 		self.assertEqual(job.tier_item_name, frappe.db.get_value("Item", job.tier_item, "item_name"))
-		job.update({"year": "1970", "model": " Challenger ", "engine": " "})
-		job.save(ignore_permissions=True)
-		self.assertEqual(job.vehicle, "1970 Challenger")
+		real_get_hooks = frappe.get_hooks
+
+		def get_hooks(hook: str | None = None, *args: object, **kwargs: object) -> object:
+			if hook == jobs.SUBJECT_HOOK:
+				return [f"{__name__}.{subject_1970.__name__}", f"{__name__}.{no_subject.__name__}"]
+			return real_get_hooks(hook, *args, **kwargs)
+
+		with patch.object(frappe, "get_hooks", get_hooks):
+			job.save(ignore_permissions=True)
 		self.assertEqual(
 			job.title, f"{job.name} · {self.service.service_name} · Test Customer · 1970 Challenger"
 		)

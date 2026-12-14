@@ -25,14 +25,7 @@
   "phone",
   "country",
   "return_address",
-  "car_section",
-  "vehicle",
-  "year",
-  "model",
-  "engine",
-  "column_break_3",
-  "emissions",
-  "key_light_colour",
+  "symptoms_section",
   "symptoms",
   "quote_section",
   "currency",
@@ -182,45 +175,9 @@
    "label": "Return Address"
   },
   {
-   "fieldname": "car_section",
+   "fieldname": "symptoms_section",
    "fieldtype": "Section Break",
-   "label": "Vehicle and symptoms"
-  },
-  {
-   "fieldname": "vehicle",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Vehicle",
-   "read_only": 1
-  },
-  {
-   "fieldname": "year",
-   "fieldtype": "Data",
-   "label": "Year"
-  },
-  {
-   "fieldname": "model",
-   "fieldtype": "Data",
-   "label": "Model"
-  },
-  {
-   "fieldname": "engine",
-   "fieldtype": "Data",
-   "label": "Engine"
-  },
-  {
-   "fieldname": "column_break_3",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "emissions",
-   "fieldtype": "Data",
-   "label": "Emissions"
-  },
-  {
-   "fieldname": "key_light_colour",
-   "fieldtype": "Data",
-   "label": "Key-light Colour"
+   "label": "Symptoms"
   },
   {
    "fieldname": "symptoms",
@@ -332,7 +289,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-10 18:00:00.000000",
+ "modified": "2026-12-14 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Rebuilds",
  "name": "Rebuild Job",
@@ -357,7 +314,7 @@
    "role": "Accounts User"
   }
  ],
- "search_fields": "customer_name,email,vehicle",
+ "search_fields": "customer_name,email",
  "show_title_field_in_link": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
