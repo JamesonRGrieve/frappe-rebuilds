@@ -38,13 +38,11 @@ SITE=rebuilds.test
 # fetched at depth 1 by its full commit id, installed --no-deps, and installed on the site before the app. Zephyrex
 # apps come from https://git.zephyrex.dev/Zephyrex/<repo>.git, at the commit prod runs (or the batch pins).
 DEPS=(
-	# crm is the batch's Zephyrex fork (Frappe Development Manager, 2026-12-10, qq #176), crm_multi_company the batch's
-	# accepted pin (FDM, 2026-12-10); public_site_router is prod-frappe's pin, read from NetBox SI 188's instance
-	# extensions on 2026-12-10. crm_multi_company (which needs crm and public_site_router) is the optional
-	# billing-company and CRM-lead integration the app's tests reach.
-	"crm https://git.zephyrex.dev/Zephyrex/frappe-crm.git fcd12a39b9a279324005d6bd43c68e350c377403"
-	"public_site_router https://git.zephyrex.dev/Zephyrex/frappe-public-site-router.git b490dacc9f9575844566f764706e8747dfa6e239"
-	"crm_multi_company https://git.zephyrex.dev/Zephyrex/frappe-crm-multi-company.git 67d212764da24471868870fcdc4a7f10059ecc2a"
+	# The r3 batch's pins (Frappe Development Manager, 2026-12-14). crm_multi_company (which needs crm and
+	# public_site_router) is the optional billing-company and CRM-lead integration the app's tests reach.
+	"crm https://git.zephyrex.dev/Zephyrex/frappe-crm.git f6c511f0c8d5f22efb4af45b28498dc60e883f3c"
+	"public_site_router https://git.zephyrex.dev/Zephyrex/frappe-public-site-router.git 72b74ec8b6370a5145b31b9dfb82a414329403fc"
+	"crm_multi_company https://git.zephyrex.dev/Zephyrex/frappe-crm-multi-company.git 4f157e75f3bb633395794efe1d082177beec3486"
 )
 # The runtime requirements the app and its DEPS declare (pyproject dependencies), which their --no-deps installs
 # leave out: one exact pin per entry at the version prod's env runs, `name==x.y.z`. Frappe CRM needs twilio==8.5.0.
@@ -83,6 +81,11 @@ DB_WAIT_SECONDS=60
 # runner job's granted port block.
 DB_PORT="${DB_PORT:-3306}"
 REDIS_PORT="${REDIS_PORT:-6379}"
+# The optional desk check (runner-ci.sh sets DESK_PORT for an app with tools/desk-check/; never on Forgejo): how long
+# bench serve may take to listen, and how long the runner's browser may take.
+DESK_PORT="${DESK_PORT:-}"
+DESK_START_SECONDS=120
+DESK_WAIT_SECONDS=900
 
 # prod-frappe's pins, read from NetBox SI 188's instance extensions (frappe ext 269, erpnext ext 270, payments
 # ext 272) on 2026-12-08. Move these with prod: a bench green on other commits is not deploy proof.
@@ -126,17 +129,21 @@ fetch_app() {
 		git -C apps/$name checkout --quiet FETCH_HEAD"
 }
 
-# The image's copy of an app, if it isn't the release prod runs, is replaced wholesale (never copied over: files
-# only the newer release has would stay behind and be imported).
-pin_app() {
-	local name="$1" ref="$2" version="$3" have
-	have="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$BENCH_DIR/apps/$name/$name/__init__.py")"
-	if [ "$have" = "$version" ]; then
-		echo "$name $have (the image's, prod's release)"
-		return
+# The image carries prod's apps, installed and with their desk assets built at the pins (the runners' prod-parity
+# image, r3 on: Runners writes one `<app> <commit> <version>` line per app to $BENCH_DIR/PINS). The gate keeps them
+# as they are and never swaps or reinstalls one: a swapped app has no built assets and tests another release than
+# prod's, and the swap's pip reinstall is the step that hung Forgejo runs 87-95 for an hour. An image at other
+# commits stops the gate here.
+check_pin() {
+	local name="$1" ref="$2" version="${3:-}" line have
+	line="$(grep -E "^$name " "$BENCH_DIR/PINS" 2>/dev/null)" || { echo "PIN_MISMATCH: $name has no line in $BENCH_DIR/PINS; the image is not a prod-parity image"; exit 2; }
+	read -r _ have _ <<<"$line"
+	[ "$have" = "$ref" ] || { echo "PIN_MISMATCH: $name $have in the image, $ref wanted"; exit 2; }
+	if [ -n "$version" ]; then
+		have="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$BENCH_DIR/apps/$name/$name/__init__.py")"
+		[ "$have" = "$version" ] || { echo "PIN_MISMATCH: $name source says $have, $version wanted"; exit 2; }
 	fi
-	echo "$name $have in the image; replacing with $version ($ref)"
-	fetch_app "$name" "https://github.com/frappe/$name" "$ref"
+	echo "$name $ref${version:+ ($version)}: the image's"
 }
 
 # A count on the site. `bench execute` prints nothing when the result is falsy, so an empty answer from a call that
@@ -208,12 +215,15 @@ setup_hook() {
 setup_hook services
 
 step apps
-pin_app frappe "$FRAPPE_REF" "$FRAPPE_VERSION"
-pin_app erpnext "$ERPNEXT_REF" "$ERPNEXT_VERSION"
+check_pin frappe "$FRAPPE_REF" "$FRAPPE_VERSION"
+check_pin erpnext "$ERPNEXT_REF" "$ERPNEXT_VERSION"
+check_pin payments "$PAYMENTS_REF"
+# The image installs the three into the bench's env; an image that didn't fails here, not deep in new-site.
+frappe_limit 60 "import pinned apps" "env/bin/python -c 'import frappe, erpnext, payments'" ||
+	{ echo "PIN_MISMATCH: the image's env cannot import frappe, erpnext and payments"; exit 2; }
 # Everything under apps/ is written by the frappe user, the owner of the image's bench. A recursive chown of apps/
 # afterwards would copy every file of the image's apps up into the container layer (711 MB and 30 minutes in D state
 # on a busy runner, Frappe Vehicles on 58138, 2026-12-09).
-fetch_app payments https://github.com/frappe/payments "$PAYMENTS_REF"
 dep_names=()
 for dep in "${DEPS[@]}"; do
 	read -r dep_name dep_url dep_ref <<<"$dep"
@@ -316,6 +326,7 @@ omit =
 [report]
 omit =
 	*/tests/*
+	*/test_*.py
 	*/tools/*
 show_missing = True
 # Imports only a type checker reads are never executed, and the package's __version__ line runs when frappe
@@ -349,11 +360,16 @@ if [ -n "$PURE_TESTS" ]; then
 	[ "$pure_rc" = 0 ] || { echo "PURE_TESTS_FAILED rc=$pure_rc"; [ "$rc" = 0 ] && rc=2; }
 	grep -Eq "^[1-9][0-9]* passed" "$LOG" || { echo "NO_PURE_TESTS_RAN"; rc=3; }
 fi
+# Each defined test is keyed by its file's module and its name, so two files with a test of the same name count as two
+# (a name-only sort -u merged them: inventory 166 names for 168 tests, referrals 139 for 140). A JUnit testcase
+# matches when its classname has the module as a dotted segment (unittest's <module>.<Class>, pytest's dotted path)
+# and its name is the test's; pytest names a parametrized case test_x[…].
 mapfile -t DEFINED_TESTS < <(cd "$ROOT" && tracked "${test_dirs[@]}" | grep -z '/test_[^/]*\.py$' |
-	xargs -0 grep -hoP '^\s*def \Ktest_\w+' | sort -u)
-for test in "${DEFINED_TESTS[@]}"; do
-	# pytest names a parametrized case test_x[…].
-	grep -Eqs "name=\"$test(\"|\[)" "$JUNIT" "$PURE_JUNIT" || { echo "TEST_NOT_RUN $test"; rc=4; }
+	xargs -0 grep -HoP '^\s*def \Ktest_\w+' | sed -E 's#^(.*/)?([^/]+)\.py:#\2 #' | sort -u)
+for entry in "${DEFINED_TESTS[@]}"; do
+	read -r module test <<<"$entry"
+	grep -Eqs "classname=\"([^\"]*\.)?$module(\.[^\"]*)?\" name=\"$test(\"|\[)" "$JUNIT" "$PURE_JUNIT" ||
+		{ echo "TEST_NOT_RUN $module.$test"; rc=4; }
 done
 # Coverage never measures patches (frappe omits them), so every tracked patch module must be imported by name in a
 # tracked test file: <app>.patches.<…>.<module>.
@@ -371,6 +387,42 @@ fi
 if ! as_frappe "cd sites && $coverage_cmd"; then
 	echo "COVERAGE_BELOW_100"
 	[ "$rc" = 0 ] && rc=6
+fi
+
+# The desk for a browser check, only when runner-ci.sh asks with DESK_PORT and the suite passed: the app's seed
+# (tools/desk-check/seed.py), the site served on that port, DESK_READY, then a bounded wait for the runner's browser
+# to finish (/tmp/desk-done). The browser runs on the runner inside the job's scope; its result is runner-ci.sh's
+# to report. bench serve is stopped before the uninstall, so nothing holds the site. (From Last Video Store's
+# market_pricing f366c8e.)
+if [ -n "$DESK_PORT" ] && [ "$rc" = 0 ]; then
+	step desk
+	if [ -f "$ROOT/tools/desk-check/seed.py" ] && install -m 644 "$ROOT/tools/desk-check/seed.py" /tmp/desk-seed.py &&
+		frappe_limit 300 "desk seed" "cd sites && ../env/bin/python /tmp/desk-seed.py $SITE" &&
+		frappe_limit 60 "bench use" "bench use $SITE"; then
+		echo "   $(date -u +%T) $STEP:bench serve"
+		su frappe -s /bin/bash -c "cd $BENCH_DIR && exec bench serve --port $DESK_PORT --noreload" >/tmp/desk-serve.log 2>&1 &
+		serve=$!
+		for _ in $(seq "$DESK_START_SECONDS"); do
+			(exec 3<>"/dev/tcp/127.0.0.1/$DESK_PORT") 2>/dev/null && break
+			sleep 1
+		done
+		if (exec 3<>"/dev/tcp/127.0.0.1/$DESK_PORT") 2>/dev/null; then
+			echo "DESK_READY"
+			for _ in $(seq "$DESK_WAIT_SECONDS"); do
+				[ -e /tmp/desk-done ] && break
+				sleep 1
+			done
+			[ -e /tmp/desk-done ] || echo "DESK_FAILED: the browser check never reported back"
+		else
+			echo "DESK_FAILED: bench serve never listened on $DESK_PORT"
+		fi
+		# The server is su's child: bench replaces itself with `python -m frappe.utils.bench_helper frappe serve`, so
+		# its command line no longer says "bench serve" and a match by name finds nothing (mp-ci-3 waited forever).
+		pkill -P "$serve" || true
+		wait "$serve" || true
+	else
+		echo "DESK_FAILED: tools/desk-check/seed.py is missing or did not run"
+	fi
 fi
 
 step uninstall
