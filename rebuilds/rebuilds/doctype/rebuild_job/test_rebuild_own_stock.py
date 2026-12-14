@@ -110,7 +110,8 @@ class TestRebuildOwnStock(RebuildFixtures):
 				"unit": unit,
 				"item_code": self.unit,
 				"warehouse": self.stock,
-				"approved_by": "forged",
+				# Filled only by the app; a value sent with a new job is dropped.
+				"capitalised_cost": 999,
 				**values,
 			}
 		).insert(ignore_permissions=True)
@@ -150,7 +151,7 @@ class TestRebuildOwnStock(RebuildFixtures):
 		self.receive(serial_item, serial_no)
 		job = self.own_job(item_code=serial_item, serial_no=serial_no)
 		self.assertEqual((job.customer, job.crm_lead, flt(job.quoted_price)), (None, None, 0))
-		self.assertIsNone(job.approved_by)
+		self.assertEqual(flt(job.capitalised_cost), 0)
 		self.assertTrue(self.queued_to(ALERT_EMAIL))
 
 		job = self.to_post_tested(job.name)
