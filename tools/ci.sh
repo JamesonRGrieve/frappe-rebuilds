@@ -42,7 +42,7 @@ DEPS=(
 	# public_site_router) is the optional billing-company and CRM-lead integration the app's tests reach.
 	"crm https://git.zephyrex.dev/Zephyrex/frappe-crm.git f6c511f0c8d5f22efb4af45b28498dc60e883f3c"
 	"public_site_router https://git.zephyrex.dev/Zephyrex/frappe-public-site-router.git 72b74ec8b6370a5145b31b9dfb82a414329403fc"
-	"crm_multi_company https://git.zephyrex.dev/Zephyrex/frappe-crm-multi-company.git 4f157e75f3bb633395794efe1d082177beec3486"
+	"crm_multi_company https://git.zephyrex.dev/Zephyrex/frappe-crm-multi-company.git 0de5c8a3ace5a48f718d359ae8eedcff4682b2f5"
 )
 # The runtime requirements the app and its DEPS declare (pyproject dependencies), which their --no-deps installs
 # leave out: one exact pin per entry at the version prod's env runs, `name==x.y.z`. Frappe CRM needs twilio==8.5.0.
