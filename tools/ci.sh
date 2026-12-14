@@ -14,7 +14,7 @@
 #      ran, every `def test_…` in the tree is in the JUnit report, and coverage is 100% (a line may be excluded
 #      only with `# pragma: no cover` and the reason beside it). Patches and doctype dashboards are outside
 #      coverage, as frappe's own run omits them; each patch module must be imported by its dotted name in a test;
-#   7. uninstall: the app comes off the site and leaves none of its doctypes or prefixed fields behind.
+#   7. uninstall: the app comes off the site and leaves none of its doctypes, prefixed fields or their stored settings values behind.
 # Every slow command runs under a time limit and prints its own timestamped line first, so a stalled run ends in
 # minutes with `STEP_TIMEOUT <step>:<command>` (rc 10) and the log names where it stopped.
 # Copied from frappe-payment-moneris's tools/ci.sh (b29b9b5) and extended for the App Map's rule 20.
@@ -38,7 +38,7 @@ SITE=rebuilds.test
 # fetched at depth 1 by its full commit id, installed --no-deps, and installed on the site before the app. Zephyrex
 # apps come from https://git.zephyrex.dev/Zephyrex/<repo>.git, at the commit prod runs (or the batch pins).
 DEPS=(
-	# The r3 batch's pins (Frappe Development Manager, 2026-12-14). crm_multi_company (which needs crm and
+	# The follow-up batch's pins (Frappe Development Manager, 2026-12-14). crm_multi_company (which needs crm and
 	# public_site_router) is the optional billing-company and CRM-lead integration the app's tests reach.
 	"crm https://git.zephyrex.dev/Zephyrex/frappe-crm.git f6c511f0c8d5f22efb4af45b28498dc60e883f3c"
 	"public_site_router https://git.zephyrex.dev/Zephyrex/frappe-public-site-router.git 72b74ec8b6370a5145b31b9dfb82a414329403fc"
@@ -129,21 +129,19 @@ fetch_app() {
 		git -C apps/$name checkout --quiet FETCH_HEAD"
 }
 
-# The image carries prod's apps, installed and with their desk assets built at the pins (the runners' prod-parity
-# image, r3 on: Runners writes one `<app> <commit> <version>` line per app to $BENCH_DIR/PINS). The gate keeps them
-# as they are and never swaps or reinstalls one: a swapped app has no built assets and tests another release than
-# prod's, and the swap's pip reinstall is the step that hung Forgejo runs 87-95 for an hour. An image at other
-# commits stops the gate here.
-check_pin() {
-	local name="$1" ref="$2" version="${3:-}" line have
-	line="$(grep -E "^$name " "$BENCH_DIR/PINS" 2>/dev/null)" || { echo "PIN_MISMATCH: $name has no line in $BENCH_DIR/PINS; the image is not a prod-parity image"; exit 2; }
-	read -r _ have _ <<<"$line"
-	[ "$have" = "$ref" ] || { echo "PIN_MISMATCH: $name $have in the image, $ref wanted"; exit 2; }
-	if [ -n "$version" ]; then
-		have="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$BENCH_DIR/apps/$name/$name/__init__.py")"
-		[ "$have" = "$version" ] || { echo "PIN_MISMATCH: $name source says $have, $version wanted"; exit 2; }
+# The gate image is the official ERPNext image digest in ci.yml (the r3 prod-parity image was withdrawn by the
+# operator, 2026-12-14). Its copy of an app, if it isn't the release prod runs, is replaced wholesale (never copied
+# over: files only the newer release has would stay behind and be imported), by a depth-1 git fetch of the pinned
+# commit: never an archive, zip or bundle download (Forgejo serves none).
+pin_app() {
+	local name="$1" ref="$2" version="$3" have
+	have="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$BENCH_DIR/apps/$name/$name/__init__.py")"
+	if [ "$have" = "$version" ]; then
+		echo "$name $have (the image's, prod's release)"
+		return
 	fi
-	echo "$name $ref${version:+ ($version)}: the image's"
+	echo "$name $have in the image; replacing with $version ($ref)"
+	fetch_app "$name" "https://github.com/frappe/$name" "$ref"
 }
 
 # A count on the site. `bench execute` prints nothing when the result is falsy, so an empty answer from a call that
@@ -164,6 +162,15 @@ prefixed_fields() {
 	[ -z "${2:-}" ] || filters=", 'filters': {'module': '$2'}"
 	out="$(as_frappe "bench --site $SITE execute frappe.get_all --kwargs \"{'doctype': 'Custom Field', 'pluck': 'fieldname', 'limit_page_length': 0$filters}\"")" || { echo COUNT_FAILED; return; }
 	# grep finds nothing on a clean site and exits 1; under pipefail that would end the gate, so `|| true`.
+	{ printf '%s\n' "$out" | grep -oE "\"$1[A-Za-z0-9_]*\"" || true; } | wc -l
+}
+
+# Stored values of Single doctypes whose field starts with the app's prefix, matched literally as above. Deleting a
+# Custom Field never removes its value from tabSingles (custom_field.py has no Singles handling), so a settings
+# value the app wrote outlives the uninstall unless before_uninstall deletes it (Frappe Inventory, 2026-12-14).
+prefixed_singles() {
+	local out
+	out="$(as_frappe "bench --site $SITE execute frappe.db.sql --args \"['select field from \\\`tabSingles\\\`']\"")" || { echo COUNT_FAILED; return; }
 	{ printf '%s\n' "$out" | grep -oE "\"$1[A-Za-z0-9_]*\"" || true; } | wc -l
 }
 
@@ -215,15 +222,12 @@ setup_hook() {
 setup_hook services
 
 step apps
-check_pin frappe "$FRAPPE_REF" "$FRAPPE_VERSION"
-check_pin erpnext "$ERPNEXT_REF" "$ERPNEXT_VERSION"
-check_pin payments "$PAYMENTS_REF"
-# The image installs the three into the bench's env; an image that didn't fails here, not deep in new-site.
-frappe_limit 60 "import pinned apps" "env/bin/python -c 'import frappe, erpnext, payments'" ||
-	{ echo "PIN_MISMATCH: the image's env cannot import frappe, erpnext and payments"; exit 2; }
+pin_app frappe "$FRAPPE_REF" "$FRAPPE_VERSION"
+pin_app erpnext "$ERPNEXT_REF" "$ERPNEXT_VERSION"
 # Everything under apps/ is written by the frappe user, the owner of the image's bench. A recursive chown of apps/
 # afterwards would copy every file of the image's apps up into the container layer (711 MB and 30 minutes in D state
 # on a busy runner, Frappe Vehicles on 58138, 2026-12-09).
+fetch_app payments https://github.com/frappe/payments "$PAYMENTS_REF"
 dep_names=()
 for dep in "${DEPS[@]}"; do
 	read -r dep_name dep_url dep_ref <<<"$dep"
@@ -430,13 +434,15 @@ if [ "$rc" = 0 ]; then
 	frappe_limit 600 "uninstall-app" "bench --site $SITE uninstall-app $APP --yes --no-backup >/dev/null"
 	if [ -n "$PREFIX" ]; then
 		left_fields="$(prefixed_fields "$PREFIX")"
+		left_singles="$(prefixed_singles "$PREFIX")"
 	else
 		left_fields=0
+		left_singles=0
 	fi
 	left_module_fields="$(site_count "{'dt': 'Custom Field', 'filters': {'module': '$MODULE'}}")"
 	left_doctypes="$(site_count "{'dt': 'DocType', 'filters': {'module': '$MODULE'}}")"
-	echo "after uninstall: $left_fields ${PREFIX:-(no prefix)} fields, $left_module_fields module fields, $left_doctypes doctypes"
-	[ "$left_fields" = 0 ] && [ "$left_module_fields" = 0 ] && [ "$left_doctypes" = 0 ] ||
+	echo "after uninstall: $left_fields ${PREFIX:-(no prefix)} fields, $left_singles stored settings values, $left_module_fields module fields, $left_doctypes doctypes"
+	[ "$left_fields" = 0 ] && [ "$left_singles" = 0 ] && [ "$left_module_fields" = 0 ] && [ "$left_doctypes" = 0 ] ||
 		{ echo "UNINSTALL_LEFT_BEHIND"; rc=7; }
 fi
 
