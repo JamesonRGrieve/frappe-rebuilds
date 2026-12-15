@@ -130,11 +130,15 @@ def transfer(job: RebuildJob, source: str, target: str, costs: list[Cost]) -> Do
 
 
 def inspection(job: RebuildJob) -> Document:
-	"""A draft In Process inspection of the unit on its transfer, for the tester to complete and submit."""
+	"""A draft In Process inspection of the unit on its transfer, for the tester to complete and submit.
+
+	Quality Inspection's inspected_by defaults to the literal "user" (the desk form swaps in the session
+	user), so a server insert names the user it runs as; the tester puts their name on it on completion."""
 	return frappe.get_doc(
 		{
 			"doctype": "Quality Inspection",
 			"inspection_type": "In Process",
+			"inspected_by": frappe.session.user,
 			"reference_type": "Stock Entry",
 			"reference_name": job.out_entry,
 			"item_code": job.item_code,

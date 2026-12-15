@@ -84,9 +84,9 @@ class TestRebuildOwnStock(RebuildFixtures):
 		"""Put one unit of ``item`` into stock at UNIT_VALUE."""
 		row = {"item_code": item, "qty": 1, "t_warehouse": self.stock, "basic_rate": UNIT_VALUE}
 		if serial_no:
-			frappe.get_doc({"doctype": "Serial No", "serial_no": serial_no, "item_code": item}).insert(
-				ignore_permissions=True
-			)
+			frappe.get_doc(
+				{"doctype": "Serial No", "serial_no": serial_no, "item_code": item, "company": self.company}
+			).insert(ignore_permissions=True)
 			row.update({"use_serial_batch_fields": 1, "serial_no": serial_no})
 		entry = frappe.get_doc(
 			{
