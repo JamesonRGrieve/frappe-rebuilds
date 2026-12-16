@@ -476,6 +476,34 @@ def vulture_listing(run: ToolRun, fork: Fork | None = None) -> list[str]:
 	return pattern_listing(lines, VULTURE_FINDING, "vulture", fork)
 
 
+def completeness_listing(run: ToolRun, fork: Fork | None = None) -> list[str]:
+	"""verifytypes: each public symbol without a fully known type (compliance lost 0.04 points and could not see which
+	symbol to type; FDM, 2026-12-16), at its first diagnostic's place, with that diagnostic's first line."""
+	report = _json("verifytypes", run.output).get("typeCompleteness")
+	symbols = report.get("symbols") if is_object(report) else None
+	added = fork_files(fork, ".py", "added") if fork is not None else []
+	modules = tuple(f"{module_name(path)}." for path in added) if fork is not None else ("",)
+	listed: list[str] = []
+	for symbol in symbols if is_array(symbols) else []:
+		if not is_object(symbol) or symbol.get("isExported") is not True:
+			continue
+		name = str(symbol.get("name", ""))
+		known, ambiguous = symbol.get("isTypeKnown") is True, symbol.get("isTypeAmbiguous") is True
+		if (known and not ambiguous) or not name.startswith(modules):
+			continue
+		diagnostics = symbol.get("diagnostics")
+		first: dict[str, object] = {}
+		for item in diagnostics if is_array(diagnostics) else []:
+			if is_object(item):
+				first = item
+				break
+		path, line = str(first.get("file", name)), diagnostic_line(first)
+		message = str(first.get("message", ""))
+		described = f"{name}: {message}" if message else name
+		listed.append(finding(path, line, "ambiguous" if known else "unknown", described))
+	return listed
+
+
 def type_coverage_listing(run: ToolRun, _fork: Fork | None = None) -> list[str]:
 	"""type-coverage --detail: each identifier without a known type (its JSON lines count from 0)."""
 	data = _json("type-coverage", run.output)
@@ -581,6 +609,7 @@ METRICS: tuple[Metric, ...] = (
 		"fast",
 		_run("verifytypes", type_completeness),
 		"% of the package's public symbols with a known type (basedpyright --verifytypes)",
+		_list("verifytypes", completeness_listing),
 	),
 	Metric(
 		"python_dead_code",
@@ -665,12 +694,42 @@ def judge(metric: Metric, old: Number | None, current: Number) -> Verdict:
 	return Verdict(metric.name, "improved" if better else "regression", old, current)
 
 
+# A metric whose measuring changed gets a new method number. The baseline records each metric's method under
+# METHODS_KEY; a baseline value measured by an older method (or with no record: method 1) is not judged against the
+# new one but reseeded (rc 9, the value printed), with no hand edit. Method 2 of python_type_completeness: verifytypes
+# reads the bench's install (nhw f8249e2); before it, a baseline could hold 100.0 for a package never read (webshop
+# and insights against 64.8 and 30.8; FDM, 2026-12-16).
+METHODS_KEY = "methods"
+METHODS: dict[str, int] = {"python_type_completeness": 2}
+
+
+def load_methods(path: Path) -> dict[str, int]:
+	"""The method each metric's baseline value was measured by, as the baseline records it (absent: method 1)."""
+	if not path.is_file():
+		return {}
+	recorded = _json("baseline", path.read_text(encoding="utf-8")).get(METHODS_KEY)
+	if recorded is None:
+		return {}
+	if not is_object(recorded):
+		raise ToolFailed(f"baseline: {METHODS_KEY} is not an object")
+	methods: dict[str, int] = {}
+	names = {metric.name for metric in METRICS}
+	for key, value in recorded.items():
+		if key not in names or not isinstance(value, int) or isinstance(value, bool):
+			raise ToolFailed(f"baseline: {METHODS_KEY}.{key} is not a metric's method number")
+		methods[key] = value
+	return methods
+
+
 def load_baseline(path: Path) -> dict[str, Number]:
 	if not path.is_file():
 		return {}
 	data = _json("baseline", path.read_text(encoding="utf-8"))
+	load_methods(path)
 	baseline: dict[str, Number] = {}
 	for key, value in data.items():
+		if key == METHODS_KEY:
+			continue
 		if not isinstance(value, int | float) or isinstance(value, bool):
 			raise ToolFailed(f"baseline: {key} is not a number")
 		baseline[key] = value
@@ -693,12 +752,17 @@ def regressed_findings(metric: Metric, directory: Path, root: str = "") -> list[
 
 
 def check(phase: Phase, directory: Path, baseline_path: Path, verdict_path: Path, root: str = "") -> int:
-	baseline = load_baseline(baseline_path)
+	baseline, methods = load_baseline(baseline_path), load_methods(baseline_path)
 	verdicts: list[Verdict] = []
 	for metric in METRICS:
 		if metric.phase != phase:
 			continue
-		verdict = judge(metric, baseline.get(metric.name), metric.measure(directory))
+		old = baseline.get(metric.name)
+		was, now = methods.get(metric.name, 1), METHODS.get(metric.name, 1)
+		if old is not None and was != now:
+			print(f"ratchet {metric.name}: baseline {old} is from method {was}; reseeded by method {now}")
+			old = None
+		verdict = judge(metric, old, metric.measure(directory))
 		verdicts.append(verdict)
 		print(
 			f"ratchet {verdict.name}: {verdict.current} (baseline {verdict.old}) {verdict.kind}  [{metric.meaning}]"
@@ -718,7 +782,7 @@ def check(phase: Phase, directory: Path, baseline_path: Path, verdict_path: Path
 
 
 def baseline_block(measured: Mapping[str, object]) -> str:
-	"""The baseline to commit, as printed: every metric with its number, in METRICS order, and nothing else.
+	"""The baseline to commit, as printed: every metric with its number, in METRICS order, then the methods record.
 
 	A block missing a metric, or holding one that is not a metric, is never printed: committed, it would unseed that
 	metric or carry a name load_baseline refuses.
@@ -728,7 +792,9 @@ def baseline_block(measured: Mapping[str, object]) -> str:
 	unknown = sorted(set(measured) - set(names))
 	if missing or unknown:
 		raise ToolFailed(f"baseline block: missing {missing or 'none'}, unknown {unknown or 'none'}")
-	return json.dumps({name: measured[name] for name in names}, indent="\t")
+	block: dict[str, object] = {name: measured[name] for name in names}
+	block[METHODS_KEY] = dict(METHODS)
+	return json.dumps(block, indent="\t")
 
 
 def final(verdict_path: Path, baseline_path: Path, run_failed: bool = False) -> int:

@@ -458,7 +458,7 @@ class Flow(unittest.TestCase):
 			directory = Path(folder)
 			measures(directory, python_errors=python_errors, tests=tests)
 			baseline_path, verdicts = directory / "baseline.json", directory / "verdicts"
-			baseline_path.write_text(json.dumps(baseline))
+			baseline_path.write_text(json.dumps({**baseline, ratchet.METHODS_KEY: ratchet.METHODS}))
 			output = io.StringIO()
 			with redirect_stdout(output):
 				fast = ratchet.check("fast", directory, baseline_path, verdicts)
@@ -493,7 +493,7 @@ class Flow(unittest.TestCase):
 		self.assertEqual(end, ratchet.EXIT_STALE)
 		self.assertEqual(
 			set(json.loads(output.split("RATCHET_BASELINE_BEGIN\n")[1].split("RATCHET_BASELINE_END")[0])),
-			{metric.name for metric in ratchet.METRICS},
+			{metric.name for metric in ratchet.METRICS} | {ratchet.METHODS_KEY},
 		)
 
 	def test_an_unmeasured_phase_fails_the_end(self) -> None:
@@ -524,7 +524,9 @@ class Flow(unittest.TestCase):
 
 	def test_a_baseline_block_holds_every_metric_or_is_refused(self) -> None:
 		every = self.current(2, 5)
-		self.assertEqual(list(json.loads(ratchet.baseline_block(every))), [m.name for m in ratchet.METRICS])
+		block = json.loads(ratchet.baseline_block(every))
+		self.assertEqual(list(block), [*(m.name for m in ratchet.METRICS), ratchet.METHODS_KEY])
+		self.assertEqual(block[ratchet.METHODS_KEY], ratchet.METHODS)
 		broken_cases: list[dict[str, object]] = [
 			{name: value for name, value in every.items() if name != "test_count"},
 			{},
@@ -632,6 +634,88 @@ class Findings(unittest.TestCase):
 		self.assertEqual(listed[0], head)
 		self.assertEqual(len(listed), shown + 1)
 		self.assertEqual(listed[1], "  /r/app/a.py:?:")
+
+
+class Methods(unittest.TestCase):
+	"""A metric measured a new way reseeds instead of regressing (webshop and insights, completeness 100.0 from the
+	verifytypes that never read the package, against 64.8 and 30.8)."""
+
+	def test_a_baseline_from_an_older_method_reseeds_that_metric_only(self) -> None:
+		with tempfile.TemporaryDirectory() as folder:
+			directory = Path(folder)
+			measures(directory, python_errors=0, tests=1)
+			(directory / "verifytypes.out").write_text(
+				json.dumps({"typeCompleteness": {"completenessScore": 0.648, **SYMBOLS}})
+			)
+			(directory / "verifytypes.rc").write_text("1\n")
+			best = {m.name: 100.0 if m.direction == "increase" else 0 for m in ratchet.METRICS}
+			baseline_path, verdicts = directory / "baseline.json", directory / "verdicts"
+			baseline_path.write_text(json.dumps({**best, "test_count": 1}))
+			with redirect_stdout(io.StringIO()) as output:
+				fast = ratchet.check("fast", directory, baseline_path, verdicts)
+				slow = ratchet.check("slow", directory, baseline_path, verdicts)
+				end = ratchet.final(verdicts, baseline_path)
+			printed = output.getvalue()
+		self.assertEqual((fast, slow, end), (0, 0, ratchet.EXIT_STALE), printed)
+		reseeded = "ratchet python_type_completeness: baseline 100.0 is from method 1; reseeded by method 2"
+		self.assertIn(reseeded, printed)
+		self.assertIn("RATCHET_STALE python_type_completeness:", printed)
+		block = json.loads(printed.split("RATCHET_BASELINE_BEGIN\n")[1].split("RATCHET_BASELINE_END")[0])
+		self.assertEqual(block["python_type_completeness"], 64.8)
+		self.assertEqual(block[ratchet.METHODS_KEY], {"python_type_completeness": 2})
+
+	def test_a_baseline_at_the_current_method_is_judged(self) -> None:
+		with tempfile.TemporaryDirectory() as folder:
+			directory = Path(folder)
+			measures(directory, python_errors=0, tests=1)
+			(directory / "verifytypes.out").write_text(
+				json.dumps({"typeCompleteness": {"completenessScore": 0.648, **SYMBOLS}})
+			)
+			(directory / "verifytypes.rc").write_text("1\n")
+			best = {m.name: 100.0 if m.direction == "increase" else 0 for m in ratchet.METRICS}
+			baseline_path, verdicts = directory / "baseline.json", directory / "verdicts"
+			baseline_path.write_text(json.dumps({**best, ratchet.METHODS_KEY: ratchet.METHODS}))
+			with redirect_stdout(io.StringIO()) as output:
+				fast = ratchet.check("fast", directory, baseline_path, verdicts)
+		self.assertEqual(fast, ratchet.EXIT_REGRESSION)
+		self.assertIn("RATCHET_REGRESSION python_type_completeness 100.0 -> 64.8", output.getvalue())
+
+	def test_the_methods_record_is_read_and_checked(self) -> None:
+		with tempfile.TemporaryDirectory() as folder:
+			path = Path(folder) / "b.json"
+			self.assertEqual(ratchet.load_methods(path), {})
+			path.write_text('{"test_count": 1}')
+			self.assertEqual(ratchet.load_methods(path), {})
+			path.write_text('{"test_count": 1, "methods": {"python_type_completeness": 2}}')
+			self.assertEqual(ratchet.load_methods(path), {"python_type_completeness": 2})
+			self.assertEqual(ratchet.load_baseline(path), {"test_count": 1})
+			broken_records = ("[]", '{"nope": 2}', '{"test_count": true}')
+			for broken in (f'{{"methods": {record}}}' for record in broken_records):
+				path.write_text(broken)
+				with self.subTest(broken=broken), self.assertRaises(ratchet.ToolFailed):
+					ratchet.load_baseline(path)
+
+	def test_completeness_listing_names_each_symbol_without_a_known_type(self) -> None:
+		at = {"start": {"line": 9}}
+		where = {"file": "/b/app/app/api.py", "message": "Return type is unknown", "range": at}
+		symbols = [
+			{"name": "app.api.fetch", "isExported": True, "isTypeKnown": False, "diagnostics": ["x", where]},
+			{"name": "app.api.Row", "isExported": True, "isTypeKnown": True, "isTypeAmbiguous": True},
+			{"name": "app.api.done", "isExported": True, "isTypeKnown": True},
+			{"name": "app.api._hidden", "isExported": False, "isTypeKnown": False},
+			"not a symbol",
+		]
+		tool = run(json.dumps({"typeCompleteness": {"symbols": symbols}}), 1)
+		expected = [
+			"/b/app/app/api.py:10: unknown app.api.fetch: Return type is unknown",
+			"app.api.Row:?: ambiguous app.api.Row",
+		]
+		self.assertEqual(ratchet.completeness_listing(tool), expected)
+		ours, theirs = ratchet.Fork("/r", {"app/api.py": None}), ratchet.Fork("/r", {"app/other.py": None})
+		self.assertEqual(ratchet.completeness_listing(tool, ours), expected)
+		self.assertEqual(ratchet.completeness_listing(tool, theirs), [])
+		empty = run(json.dumps({"typeCompleteness": {"symbols": {}}}), 0)
+		self.assertEqual(ratchet.completeness_listing(empty), [])
 
 
 if __name__ == "__main__":
