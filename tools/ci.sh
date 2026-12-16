@@ -53,9 +53,9 @@ SITE=rebuilds.test
 DEPS=(
 	# The follow-up batch's pins (Frappe Development Manager, 2026-12-14). crm_multi_company (which needs crm and
 	# public_site_router) is the optional billing-company and CRM-lead integration the app's tests reach.
-	"crm https://git.zephyrex.dev/Zephyrex/frappe-crm.git f6c511f0c8d5f22efb4af45b28498dc60e883f3c"
-	"public_site_router https://git.zephyrex.dev/Zephyrex/frappe-public-site-router.git 72b74ec8b6370a5145b31b9dfb82a414329403fc"
-	"crm_multi_company https://git.zephyrex.dev/Zephyrex/frappe-crm-multi-company.git 0de5c8a3ace5a48f718d359ae8eedcff4682b2f5"
+	"crm https://git.zephyrex.dev/Zephyrex/frappe-crm.git 638bf3db23e7142870819a213368e028866b79b1"
+	"public_site_router https://git.zephyrex.dev/Zephyrex/frappe-public-site-router.git 5d15cb5e37ad9b1a88093eefede82e36244181cb"
+	"crm_multi_company https://git.zephyrex.dev/Zephyrex/frappe-crm-multi-company.git 42261180f0cee3f74c03ee00785fa3bd42d27943"
 )
 # The runtime requirements the app and its DEPS declare (pyproject dependencies), which their --no-deps installs
 # leave out: one exact pin per entry at the version prod's env runs, `name==x.y.z`. Frappe CRM needs twilio==8.5.0.
@@ -103,7 +103,7 @@ KNOWN_UPSTREAM_FAILURES=()
 # app itself before devtools holds its files. Lint fetches it over https and runs `sync_app check` on the checkout:
 # any file that differs from the reference outside this knob block fails the gate (REFERENCE_DRIFT, rc 2). The fix is
 # `python3 -m devtools.sync_app sync <checkout>` at that commit, never a hand edit.
-DEVTOOLS_REF=981cee737b87a78ddb1a988065a72b647745f830
+DEVTOOLS_REF=2c95b84317e9ed9c5fa21a8ec87c88f2bc40cd03
 # --------------------------------------------------------------------------------------------------------------------
 BENCH_DIR=/home/frappe/frappe-bench
 DB_ROOT_PASSWORD=ci-root
@@ -641,7 +641,9 @@ FINDINGS
 # version, so it is printed as it is rather than parsed; webshop run 23).
 { cat "$QUALITY/type-coverage.out" 2>/dev/null | sed "s#$ROOT/##g"; } || true
 fast_status=0
-$RATCHET check fast "$QUALITY" "$BASELINE" "$QUALITY/verdicts.jsonl" || fast_status=$?
+# A regressed metric's own findings follow its RATCHET_REGRESSION line, paths relative to the checkout, so the log's
+# last lines name what regressed (inventory run 1364: js_lint 30 -> 31 with no Biome line in view).
+$RATCHET check fast "$QUALITY" "$BASELINE" "$QUALITY/verdicts.jsonl" "$ROOT" || fast_status=$?
 case $fast_status in
 	0) ;;
 	3) echo "RATCHET_REGRESSION: the fast tier regressed"; exit 2 ;;
@@ -818,7 +820,7 @@ for patch in "${PATCHES[@]}"; do
 done
 cp "$JUNIT" "$QUALITY/junit-site.xml" 2>/dev/null || true
 [ -z "$PURE_TESTS" ] || cp "$PURE_JUNIT" "$QUALITY/junit-pure.xml" 2>/dev/null || true
-$RATCHET check slow "$QUALITY" "$BASELINE" "$QUALITY/verdicts.jsonl" || { echo "RATCHET_REGRESSION: the slow tier regressed"; [ "$rc" = 0 ] && rc=8; }
+$RATCHET check slow "$QUALITY" "$BASELINE" "$QUALITY/verdicts.jsonl" "$ROOT" || { echo "RATCHET_REGRESSION: the slow tier regressed"; [ "$rc" = 0 ] && rc=8; }
 step coverage
 coverage_cmd="../env/bin/python -m coverage report --rcfile=.coveragerc"
 if [ -n "$PURE_TESTS" ]; then

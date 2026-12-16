@@ -544,5 +544,95 @@ class Flow(unittest.TestCase):
 		self.assertIn("RATCHET_TOOL_FAILED", output.getvalue())
 
 
+class Findings(unittest.TestCase):
+	"""A regressed metric lists its own findings under its RATCHET_REGRESSION line (inventory run 1364)."""
+
+	def test_pyright_listing_keeps_its_side_with_rule_and_first_message_line(self) -> None:
+		error = {
+			"file": "/r/app/a.py",
+			"severity": "error",
+			"rule": "reportUnknownMemberType",
+			"message": "Type of x is unknown\n  detail",
+			"range": {"start": {"line": 4}},
+		}
+		test_error = {"file": "/r/app/tests/test_a.py", "severity": "error"}
+		warning = {"file": "/r/app/a.py", "severity": "warning", "range": {"start": {"line": 1}}}
+		diagnostics = [error, test_error, warning, "not a diagnostic"]
+		tool = run(json.dumps({"generalDiagnostics": diagnostics}), 1)
+		expected = ["/r/app/a.py:5: reportUnknownMemberType Type of x is unknown"]
+		self.assertEqual(ratchet.pyright_listing(tool, tests=False), expected)
+		self.assertEqual(ratchet.pyright_listing(tool, tests=True), ["/r/app/tests/test_a.py:?:"])
+		empty = run('{"generalDiagnostics": {}}', 0)
+		self.assertEqual(ratchet.pyright_listing(empty, tests=False), [])
+
+	def test_tsc_biome_and_vulture_listings(self) -> None:
+		tsc = "app/a.js(3,5): error TS2339: Property 'x' does not exist.\nsummary line\n"
+		expected = ["app/a.js:3: TS2339 Property 'x' does not exist."]
+		self.assertEqual(ratchet.tsc_listing(run(tsc, 2)), expected)
+		biome = (
+			"::error title=lint/style/useConst,file=app/a.js,line=7,endLine=7,col=3::Use const\n"
+			"::warning file=b.js::unreadable\n"
+			"Checked 2 files\n"
+		)
+		expected = ["app/a.js:7: lint/style/useConst Use const", "::warning file=b.js::unreadable"]
+		self.assertEqual(ratchet.biome_listing(run(biome, 1)), expected)
+		untitled = "::error title=,file=a.js,line=2,col=1::x\n"
+		self.assertEqual(ratchet.biome_listing(run(untitled, 1)), ["a.js:2: biome x"])
+		vulture = "app/a.py:9: unused variable 'y' (100% confidence)\n\n"
+		expected = ["app/a.py:9: vulture unused variable 'y' (100% confidence)"]
+		self.assertEqual(ratchet.vulture_listing(run(vulture, 3)), expected)
+
+	def test_listings_in_fork_mode_keep_only_fork_lines_and_drop_unreadable_ones(self) -> None:
+		fork = ratchet.Fork("/r", {"app/a.js": frozenset({7})})
+		biome = (
+			"::error title=r,file=app/a.js,line=7,col=1::kept\n"
+			"::error title=r,file=app/a.js,line=8,col=1::upstream\n"
+			"::warning file=b.js::unreadable\n"
+		)
+		self.assertEqual(ratchet.biome_listing(run(biome, 1), fork), ["app/a.js:7: r kept"])
+
+	def test_type_coverage_listing_counts_lines_from_one(self) -> None:
+		details = [
+			{"filePath": "app/a.js", "line": 18, "character": 4, "text": "doc"},
+			{"filePath": "app/b.js", "text": "row"},
+			{"no": "file"},
+		]
+		output = json.dumps({"details": details, "correctCount": 1, "totalCount": 3})
+		expected = ["app/a.js:19: untyped doc", "app/b.js:?: untyped row"]
+		self.assertEqual(ratchet.type_coverage_listing(run(output, 0)), expected)
+
+	def test_a_regressed_metric_lists_its_findings_under_its_line_relative_to_the_root(self) -> None:
+		with tempfile.TemporaryDirectory() as folder:
+			directory = Path(folder)
+			measures(directory, python_errors=0, tests=1)
+			(directory / "biome.out").write_text(
+				"::error title=lint/style/useConst,file=/r/app/a.js,line=3,col=1::Use const\n"
+			)
+			(directory / "biome.rc").write_text("1\n")
+			baseline_path, verdicts = directory / "baseline.json", directory / "verdicts"
+			best = {m.name: 100.0 if m.direction == "increase" else 0 for m in ratchet.METRICS}
+			baseline_path.write_text(json.dumps({**best, "test_count": 1}))
+			with redirect_stdout(io.StringIO()) as output:
+				status = ratchet.main(["check", "fast", folder, str(baseline_path), str(verdicts), "/r"])
+			lines = output.getvalue().splitlines()
+		self.assertEqual(status, ratchet.EXIT_REGRESSION)
+		at = lines.index("RATCHET_REGRESSION js_lint 0 -> 1")
+		shown = ["RATCHET_FINDINGS js_lint: 1", "  app/a.js:3: lint/style/useConst Use const"]
+		self.assertEqual(lines[at + 1 : at + 3], shown)
+
+	def test_findings_past_the_cap_are_counted_and_a_metric_without_findings_lists_none(self) -> None:
+		shown, total = ratchet.FINDINGS_SHOWN, ratchet.FINDINGS_SHOWN + 2
+		with tempfile.TemporaryDirectory() as folder:
+			directory = Path(folder)
+			measures(directory, python_errors=total, tests=1)
+			listed = ratchet.regressed_findings(ratchet.METRICS[0], directory)
+			test_count = next(metric for metric in ratchet.METRICS if metric.name == "test_count")
+			self.assertEqual(ratchet.regressed_findings(test_count, directory, "/r"), [])
+		head = f"RATCHET_FINDINGS python_type_errors: the first {shown} of {total} (all are listed above)"
+		self.assertEqual(listed[0], head)
+		self.assertEqual(len(listed), shown + 1)
+		self.assertEqual(listed[1], "  /r/app/a.py:?:")
+
+
 if __name__ == "__main__":
 	unittest.main()
