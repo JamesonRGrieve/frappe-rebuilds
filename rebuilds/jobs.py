@@ -4,7 +4,8 @@ what each stage does when a job enters it."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, cast
 
 import frappe
 from frappe import _
@@ -30,12 +31,15 @@ OWN_STOCK_RECORDS = ("out_entry", "return_entry", "quality_inspection", "approve
 
 def subject(job: RebuildJob) -> str:
 	"""What the job is for, as the installed apps' `rebuild_job_subject` hooks name it; empty with none."""
-	labels = (frappe.get_attr(path)(job) for path in frappe.get_hooks(SUBJECT_HOOK))
+	labels = (
+		cast("Callable[[RebuildJob], str | None]", frappe.get_attr(path))(job)
+		for path in frappe.get_hooks(SUBJECT_HOOK)
+	)
 	return " ".join(label.strip() for label in labels if label and label.strip())
 
 
 def service_of(job: RebuildJob) -> RebuildService:
-	return frappe.get_cached_doc("Rebuild Service", job.service)
+	return cast("RebuildService", frappe.get_cached_doc("Rebuild Service", job.service))
 
 
 def item_price(item: str, price_list: str) -> float | None:
@@ -43,21 +47,24 @@ def item_price(item: str, price_list: str) -> float | None:
 
 	ERPNext sets ``valid_from`` on every Item Price, so a lookup that asks for it unset finds nothing.
 	"""
-	rows = frappe.get_all(
-		"Item Price",
-		filters={
-			"item_code": item,
-			"price_list": price_list,
-			"customer": ["is", "not set"],
-			"supplier": ["is", "not set"],
-			"batch_no": ["is", "not set"],
-			"valid_upto": ["is", "not set"],
-		},
-		fields=["price_list_rate"],
-		order_by="valid_from desc",
-		limit=1,
+	rows = cast(
+		"list[dict[str, Any]]",
+		frappe.get_all(
+			"Item Price",
+			filters={
+				"item_code": item,
+				"price_list": price_list,
+				"customer": ["is", "not set"],
+				"supplier": ["is", "not set"],
+				"batch_no": ["is", "not set"],
+				"valid_upto": ["is", "not set"],
+			},
+			fields=["price_list_rate"],
+			order_by="valid_from desc",
+			limit=1,
+		),
 	)
-	return flt(rows[0].price_list_rate) if rows else None
+	return flt(rows[0].get("price_list_rate")) if rows else None
 
 
 def quote(service: RebuildService, item: str, rush: bool) -> float | None:
@@ -144,7 +151,7 @@ def entered(job: RebuildJob, stage: str) -> None:
 			if stage == stages.BILLING_STATE:
 				billing.bill(job, service)
 	for path in frappe.get_hooks(STAGE_HOOK):
-		frappe.get_attr(path)(job, stage)
+		cast("Callable[[RebuildJob, str], None]", frappe.get_attr(path))(job, stage)
 
 
 def price_text(job: RebuildJob) -> str:
@@ -157,10 +164,12 @@ def send_stage_email(job: RebuildJob, service: RebuildService, stage: str) -> No
 		return
 	template = frappe.get_doc("Email Template", template_name)
 	sender = sender_of(service)
-	context = {**job.as_dict(), "service_name": service.service_name, "quoted_price_text": price_text(job)}
-	email = template.get_formatted_email(context, sender=sender)
+	as_dict = cast("Callable[[], dict[str, Any]]", job.as_dict)
+	context = {**as_dict(), "service_name": service.service_name, "quoted_price_text": price_text(job)}
+	format_email = cast("Callable[..., dict[str, str]]", template.get_formatted_email)
+	email = format_email(context, sender=sender)
 	frappe.sendmail(
-		recipients=[job.email],
+		recipients=[str(job.email)],
 		sender=sender,
 		subject=email["subject"],
 		message=email["message"],
@@ -178,13 +187,13 @@ def make_crm_lead(job: RebuildJob, service: RebuildService) -> None:
 	if not frappe.db.exists("DocType", CRM_LEAD):
 		return
 	lead = frappe.new_doc(CRM_LEAD)
-	lead.first_name = job.customer_name
-	lead.email = job.email
-	lead.mobile_no = job.phone
+	lead.set("first_name", job.customer_name)
+	lead.set("email", job.email)
+	lead.set("mobile_no", job.phone)
 	if frappe.db.exists("CRM Lead Source", CRM_LEAD_SOURCE):
-		lead.source = CRM_LEAD_SOURCE
+		lead.set("source", CRM_LEAD_SOURCE)
 	if service.public_site and lead.meta.has_field("public_site"):
-		lead.public_site = service.public_site
+		lead.set("public_site", service.public_site)
 	try:
 		lead.insert(ignore_permissions=True)
 	except Exception:

@@ -15,12 +15,13 @@ person enters the price; nothing is ever billed at zero. Settling the invoice mo
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from importlib import import_module
+from typing import TYPE_CHECKING, Any, cast
 
 import frappe
 from frappe import _
-from frappe.model.workflow import apply_workflow
-from frappe.utils import flt, get_url_to_form, nowdate
+from frappe.utils import flt, get_url_to_form, getdate, nowdate
 from rebuilds import stages
 from rebuilds.util import alert, as_administrator
 
@@ -37,9 +38,11 @@ DEFAULT_TERRITORY = "All Territories"
 def company_for(service: RebuildService, on: str) -> str:
 	"""The company that bills the service on a date: its CRM Business's company that day, else its own."""
 	if service.crm_business and CRM_MULTI_COMPANY in frappe.get_installed_apps():
-		from crm_multi_company.business import company_for as business_company
-
-		company = business_company(service.crm_business, frappe.utils.getdate(on))
+		business_company = cast(
+			"Callable[[str, Any], str | None]",
+			import_module("crm_multi_company.business").company_for,
+		)
+		company = business_company(service.crm_business, getdate(on))
 		if company:
 			return company
 	return service.company
@@ -64,13 +67,16 @@ def ensure_customer(job: RebuildJob) -> str:
 	"""The job's Customer: the one already linked to a Contact with the job's email, else a new one."""
 	if job.customer:
 		return job.customer
-	contact = frappe.db.get_value("Contact Email", {"email_id": job.email}, "parent")
-	customer = None
+	contact = cast("str | None", frappe.db.get_value("Contact Email", {"email_id": job.email}, "parent"))
+	customer: str | None = None
 	if contact:
-		customer = frappe.db.get_value(
-			"Dynamic Link",
-			{"parenttype": "Contact", "parent": contact, "link_doctype": "Customer"},
-			"link_name",
+		customer = cast(
+			"str | None",
+			frappe.db.get_value(
+				"Dynamic Link",
+				{"parenttype": "Contact", "parent": contact, "link_doctype": "Customer"},
+				"link_name",
+			),
 		)
 	if not customer:
 		customer = new_customer(job)
@@ -86,17 +92,18 @@ def new_customer(job: RebuildJob) -> str:
 			"doctype": "Customer",
 			"customer_name": job.customer_name,
 			"customer_type": "Individual",
-			"customer_group": settings.customer_group or leaf("Customer Group", DEFAULT_CUSTOMER_GROUP),
-			"territory": settings.territory or leaf("Territory", DEFAULT_TERRITORY),
+			"customer_group": settings.get("customer_group")
+			or leaf("Customer Group", DEFAULT_CUSTOMER_GROUP),
+			"territory": settings.get("territory") or leaf("Territory", DEFAULT_TERRITORY),
 		}
 	).insert(ignore_permissions=True)
-	return doc.name
+	return str(doc.name)
 
 
 def leaf(doctype: str, root: str) -> str:
 	"""For a site with no Selling Settings default: the tree's first non-group entry (ERPNext refuses a group
 	on a Customer), else its root."""
-	return frappe.db.get_value(doctype, {"is_group": 0}, "name", order_by="lft asc") or root
+	return str(frappe.db.get_value(doctype, {"is_group": 0}, "name", order_by="lft asc") or root)
 
 
 def link_contact(job: RebuildJob, contact: str | None, customer: str) -> None:
@@ -104,9 +111,9 @@ def link_contact(job: RebuildJob, contact: str | None, customer: str) -> None:
 		doc = frappe.get_doc("Contact", contact)
 	else:
 		doc = frappe.get_doc({"doctype": "Contact", "first_name": job.customer_name})
-		doc.add_email(job.email, is_primary=True)
+		cast("Callable[..., None]", doc.add_email)(job.email, is_primary=True)
 		if job.phone:
-			doc.add_phone(job.phone, is_primary_phone=True)
+			cast("Callable[..., None]", doc.add_phone)(job.phone, is_primary_phone=True)
 	doc.append("links", {"link_doctype": "Customer", "link_name": customer})
 	doc.save(ignore_permissions=True)
 
@@ -136,8 +143,8 @@ def make_sales_invoice(
 			"items", {"item_code": service.border_fee_item, "qty": 1, "rate": flt(job.border_fees)}
 		)
 	if flt(job.core_credit):
-		invoice.apply_discount_on = "Grand Total"
-		invoice.discount_amount = flt(job.core_credit)
+		invoice.set("apply_discount_on", "Grand Total")
+		invoice.set("discount_amount", flt(job.core_credit))
 	return finish(invoice, job, service, _("invoice"))
 
 
@@ -167,15 +174,16 @@ def make_payable(job: RebuildJob, service: RebuildService, company: str, on: str
 
 def finish(doc: Document, job: RebuildJob, service: RebuildService, what: str) -> Document:
 	"""Save the document with ERPNext filling it in, then submit it, or leave it a draft if anything is unpriced."""
-	doc.set_missing_values()
+	cast("Callable[[], None]", doc.set_missing_values)()
 	doc.insert(ignore_permissions=True)
-	unpriced = [row.item_code for row in doc.items if not flt(row.rate)]
+	items = cast("list[Any]", doc.get("items") or [])
+	unpriced = [str(row.item_code) for row in items if not flt(row.rate)]
 	if unpriced:
 		alert(
 			service,
 			_("Rebuild {0}: {1} left as a draft").format(job.name, what),
 			_("{0} {1} has no price for {2}. Enter it and submit: {3}").format(
-				doc.doctype, doc.name, ", ".join(unpriced), get_url_to_form(doc.doctype, doc.name)
+				doc.doctype, doc.name, ", ".join(unpriced), get_url_to_form(doc.doctype, str(doc.name))
 			),
 		)
 		return doc
@@ -184,9 +192,11 @@ def finish(doc: Document, job: RebuildJob, service: RebuildService, what: str) -
 
 
 def request_payment(job: RebuildJob, service: RebuildService, invoice: Document) -> Document:
-	from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
-
-	args = {
+	make_payment_request = cast(
+		"Callable[..., Document]",
+		import_module("erpnext.accounts.doctype.payment_request.payment_request").make_payment_request,
+	)
+	args: dict[str, Any] = {
 		"dt": invoice.doctype,
 		"dn": invoice.name,
 		"recipient_id": job.email,
@@ -200,10 +210,19 @@ def request_payment(job: RebuildJob, service: RebuildService, invoice: Document)
 
 def payment_entry_submitted(doc: Document, method: str | None = None) -> None:
 	"""Move a job to Paid once a payment settles its invoice, however it was paid."""
-	invoices = {row.reference_name for row in doc.references if row.reference_doctype == "Sales Invoice"}
+	del method
+	refs = cast("list[Any]", doc.get("references") or [])
+	invoices = {str(row.reference_name) for row in refs if row.reference_doctype == "Sales Invoice"}
+	apply_workflow = cast(
+		"Callable[[Document, str], Any]",
+		import_module("frappe.model.workflow").apply_workflow,
+	)
 	for invoice in invoices:
-		job = frappe.db.get_value(
-			"Rebuild Job", {"sales_invoice": invoice, "status": stages.BILLING_STATE}, "name"
+		job = cast(
+			"str | None",
+			frappe.db.get_value(
+				"Rebuild Job", {"sales_invoice": invoice, "status": stages.BILLING_STATE}, "name"
+			),
 		)
 		if not job or flt(frappe.db.get_value("Sales Invoice", invoice, "outstanding_amount")) > 0:
 			continue
