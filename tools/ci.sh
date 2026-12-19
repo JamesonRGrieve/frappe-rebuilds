@@ -54,7 +54,7 @@ DEPS=(
 	# The follow-up batch's pins (Frappe Development Manager, 2026-12-14). crm_multi_company (which needs crm and
 	# public_site_router) is the optional billing-company and CRM-lead integration the app's tests reach.
 	"crm https://git.zephyrex.dev/Zephyrex/frappe-crm.git b72db7d960907223d1d38ebb6254ca3ab58a80c7"
-	"public_site_router https://git.zephyrex.dev/Zephyrex/frappe-public-site-router.git a28362cc4b1d2f0b64785439807cb10119113bac"
+	"public_site_router https://git.zephyrex.dev/Zephyrex/frappe-public-site-router.git 20841a8c9b5f3187fbf5468da110d372d8f0c3b9"
 	"crm_multi_company https://git.zephyrex.dev/Zephyrex/frappe-crm-multi-company.git 2f22212fda7aca604c399404e886b084c5b9887b"
 )
 # The runtime requirements the app and its DEPS declare (pyproject dependencies), which their --no-deps installs
