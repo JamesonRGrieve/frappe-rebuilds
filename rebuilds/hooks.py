@@ -5,7 +5,7 @@ app_name = "rebuilds"
 app_title = "Rebuilds"
 app_publisher = "Zephyrex Technologies Limited"
 app_description = "Rebuild jobs for Frappe/ERPNext: request form, instant reply, stage workflow, rebuilder payable, invoice and payment link"
-app_email = "jameson@zephyrex.ca"
+app_email = "info@zephyrex.ca"
 app_license = "AGPL-3.0-or-later"
 app_version = _version
 
