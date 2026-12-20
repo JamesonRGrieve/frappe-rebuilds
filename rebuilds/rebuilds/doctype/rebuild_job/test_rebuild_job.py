@@ -20,6 +20,7 @@ from rebuilds import billing, install, jobs, stages
 
 if TYPE_CHECKING:
 	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
+	from rebuilds.rebuilds.doctype.rebuild_service.rebuild_service import RebuildService
 
 TIER_PRICE = 250.0
 RUSH_PRICE = 75.0
@@ -51,20 +52,20 @@ def no_subject(job: RebuildJob) -> None:
 
 class RebuildFixtures(ERPNextTestSuite):
 	def setUp(self) -> None:
-		self.company = frappe.db.get_value("Company", {}, "name", order_by="creation asc")
-		self.currency = frappe.db.get_value("Company", self.company, "default_currency")
-		self.selling = self.price_list("Selling", selling=1)
-		self.buying = self.price_list("Buying", buying=1)
-		self.tier = self.item("Tier 2")
-		self.tier_three = self.item("Tier 3")
-		self.rush = self.item("Rush")
-		self.border = self.item("Border Fees")
+		self.company: str = cast("str", frappe.db.get_value("Company", {}, "name", order_by="creation asc"))
+		self.currency: str = cast("str", frappe.db.get_value("Company", self.company, "default_currency"))
+		self.selling: str = self.price_list("Selling", selling=1)
+		self.buying: str = self.price_list("Buying", buying=1)
+		self.tier: str = self.item("Tier 2")
+		self.tier_three: str = self.item("Tier 3")
+		self.rush: str = self.item("Rush")
+		self.border: str = self.item("Border Fees")
 		self.price(self.tier, self.selling, TIER_PRICE)
 		self.price(self.tier_three, self.selling, TIER_PRICE)
 		self.price(self.rush, self.selling, RUSH_PRICE)
 		self.price(self.tier, self.buying, REBUILDER_CUT)
-		self.sender = self.email_account()
-		self.rebuilder = (
+		self.sender: str = self.email_account()
+		self.rebuilder: str = (
 			frappe.get_doc({"doctype": "Supplier", "supplier_name": unique("Rebuilder")})
 			.insert(ignore_permissions=True)
 			.name
@@ -77,7 +78,7 @@ class RebuildFixtures(ERPNextTestSuite):
 				"response": "Price {{ quoted_price_text }}. {{ shipping_instructions }}",
 			}
 		).insert(ignore_permissions=True)
-		self.service = frappe.get_doc(
+		service = frappe.get_doc(
 			{
 				"doctype": "Rebuild Service",
 				"service_name": unique("Rebuilds"),
@@ -100,6 +101,7 @@ class RebuildFixtures(ERPNextTestSuite):
 				"stage_emails": [{"stage": stages.REQUESTED, "email_template": reply.name}],
 			}
 		).insert(ignore_permissions=True)
+		self.service: RebuildService = cast("RebuildService", service)
 
 	def email_account(self) -> str:
 		"""The outgoing account the service sends from; Frappe refuses to queue mail without one."""

@@ -50,10 +50,10 @@ def stage_seen(job: RebuildJob, stage: str) -> None:
 class TestRebuildOwnStock(RebuildFixtures):
 	def setUp(self) -> None:
 		super().setUp()
-		self.stock = self.warehouse("Stock")
-		self.refurb = self.warehouse("Refurbishment")
+		self.stock: str = self.warehouse("Stock")
+		self.refurb: str = self.warehouse("Refurbishment")
 		self.change_service(refurb_warehouse=self.refurb)
-		self.unit = self.stock_item("Unit", has_serial_no=0)
+		self.unit: str = self.stock_item("Unit", has_serial_no=0)
 		self.receive(self.unit)
 
 	def warehouse(self, label: str) -> str:
