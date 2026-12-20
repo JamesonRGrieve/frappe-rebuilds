@@ -19,6 +19,7 @@ from frappe.utils import flt
 from rebuilds import billing, install, jobs, stages
 
 if TYPE_CHECKING:
+	from frappe.core.doctype.docfield.docfield import DocField
 	from frappe.model.document import Document
 	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
 	from rebuilds.rebuilds.doctype.rebuild_service.rebuild_service import RebuildService
@@ -111,7 +112,7 @@ class RebuildFixtures(ERPNextTestSuite):
 
 	def email_account(self) -> str:
 		"""The outgoing account the service sends from; Frappe refuses to queue mail without one."""
-		return (
+		return name_of(
 			frappe.get_doc(
 				{
 					"doctype": "Email Account",
@@ -122,22 +123,18 @@ class RebuildFixtures(ERPNextTestSuite):
 					"smtp_server": "localhost",
 					"no_smtp_authentication": 1,
 				}
-			)
-			.insert(ignore_permissions=True)
-			.name
+			).insert(ignore_permissions=True)
 		)
 
 	def price_list(self, kind: str, **flags: int) -> str:
-		return (
+		return name_of(
 			frappe.get_doc(
 				{"doctype": "Price List", "price_list_name": unique(kind), "currency": self.currency, **flags}
-			)
-			.insert(ignore_permissions=True)
-			.name
+			).insert(ignore_permissions=True)
 		)
 
 	def item(self, label: str) -> str:
-		return (
+		return name_of(
 			frappe.get_doc(
 				{
 					"doctype": "Item",
@@ -148,9 +145,7 @@ class RebuildFixtures(ERPNextTestSuite):
 					"is_sales_item": 1,
 					"is_purchase_item": 1,
 				}
-			)
-			.insert(ignore_permissions=True)
-			.name
+			).insert(ignore_permissions=True)
 		)
 
 	def price(self, item: str, price_list: str, rate: float) -> None:
@@ -226,7 +221,8 @@ class RebuildFixtures(ERPNextTestSuite):
 class TestRebuildJob(RebuildFixtures):
 	def test_stage_options_match_the_stage_table(self) -> None:
 		for doctype, field in (("Rebuild Job", "status"), ("Rebuild Stage Email", "stage")):
-			options = frappe.get_meta(doctype).get_field(field).options.split("\n")
+			meta_field: DocField = cast("DocField", frappe.get_meta(doctype).get_field(field))
+			options = cast("str", meta_field.options).split("\n")
 			self.assertEqual(tuple(options), stages.STATES, doctype)
 
 	def test_workflow_is_installed_from_the_stage_table(self) -> None:
@@ -298,7 +294,7 @@ class TestRebuildJob(RebuildFixtures):
 		job = self.request()
 		self.assertTrue(job.stage_since)
 		frappe.db.set_value("Rebuild Job", job.name, "stage_since", "2020-01-01 00:00:00")
-		job = frappe.get_doc("Rebuild Job", job.name)
+		job = cast("RebuildJob", frappe.get_doc("Rebuild Job", name_of(job)))
 		job.notes = "Called the customer."
 		job.save(ignore_permissions=True)
 		self.assertEqual(str(job.stage_since), "2020-01-01 00:00:00")

@@ -17,16 +17,14 @@ PAST = "2020-01-01"
 
 class TestRebuildBilling(RebuildFixtures):
 	def business(self, company: str, valid_to: str | None = None) -> str:
-		return (
+		return name_of(
 			frappe.get_doc(
 				{
 					"doctype": "CRM Business",
 					"business_name": unique("Business"),
 					"companies": [{"company": company, "valid_to": valid_to}],
 				}
-			)
-			.insert(ignore_permissions=True)
-			.name
+			).insert(ignore_permissions=True)
 		)
 
 	def test_the_crm_business_names_the_billing_company(self) -> None:

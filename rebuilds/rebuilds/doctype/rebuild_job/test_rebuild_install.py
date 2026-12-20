@@ -4,9 +4,14 @@ if it is there, and the links from Warranty Claim and Timesheet Detail carry the
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 import frappe
 from erpnext.tests.utils import ERPNextTestSuite
 from rebuilds import install, stages
+
+if TYPE_CHECKING:
+	from frappe.core.doctype.docfield.docfield import DocField
 
 # The DocTypes the app's fixtures link back to the job (fixtures/custom_field.json).
 LINKED = ("Warranty Claim", "Timesheet Detail")
@@ -34,7 +39,7 @@ class TestRebuildInstall(ERPNextTestSuite):
 
 	def test_warranty_and_labour_link_back_to_the_job(self) -> None:
 		for doctype in LINKED:
-			field = frappe.get_meta(doctype).get_field("rebuild_job")
+			field: DocField = cast("DocField", frappe.get_meta(doctype).get_field("rebuild_job"))
 			self.assertEqual((field.fieldtype, field.options), ("Link", install.JOB_DOCTYPE), doctype)
 			self.assertEqual(
 				frappe.db.get_value("Custom Field", f"{doctype}-rebuild_job", "module"),

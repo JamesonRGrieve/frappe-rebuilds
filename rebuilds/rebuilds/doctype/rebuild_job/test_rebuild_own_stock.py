@@ -58,14 +58,14 @@ class TestRebuildOwnStock(RebuildFixtures):
 		self.receive(self.unit)
 
 	def warehouse(self, label: str) -> str:
-		return (
-			frappe.get_doc({"doctype": "Warehouse", "warehouse_name": unique(label), "company": self.company})
-			.insert(ignore_permissions=True)
-			.name
+		return name_of(
+			frappe.get_doc(
+				{"doctype": "Warehouse", "warehouse_name": unique(label), "company": self.company}
+			).insert(ignore_permissions=True)
 		)
 
 	def stock_item(self, label: str, has_serial_no: int) -> str:
-		return (
+		return name_of(
 			frappe.get_doc(
 				{
 					"doctype": "Item",
@@ -76,9 +76,7 @@ class TestRebuildOwnStock(RebuildFixtures):
 					"has_serial_no": has_serial_no,
 					"valuation_rate": UNIT_VALUE,
 				}
-			)
-			.insert(ignore_permissions=True)
-			.name
+			).insert(ignore_permissions=True)
 		)
 
 	def receive(self, item: str, serial_no: str | None = None) -> None:
@@ -189,7 +187,7 @@ class TestRebuildOwnStock(RebuildFixtures):
 		frappe.set_user(name_of(user))
 		try:
 			with self.assertRaisesRegex(frappe.ValidationError, own_stock.DEFAULT_APPROVER_ROLE):
-				apply_workflow(frappe.get_doc("Rebuild Job", job.name), stages.ACTION_APPROVE)
+				apply_workflow(frappe.get_doc("Rebuild Job", name_of(job)), stages.ACTION_APPROVE)
 		finally:
 			frappe.set_user("Administrator")
 		self.assertEqual(self.move(name_of(job), stages.ACTION_APPROVE).status, stages.APPROVED)
