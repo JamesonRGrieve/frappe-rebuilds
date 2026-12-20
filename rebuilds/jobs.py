@@ -5,7 +5,7 @@ what each stage does when a job enters it."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import frappe
 from frappe import _
@@ -48,7 +48,7 @@ def item_price(item: str, price_list: str) -> float | None:
 	ERPNext sets ``valid_from`` on every Item Price, so a lookup that asks for it unset finds nothing.
 	"""
 	rows = cast(
-		"list[dict[str, Any]]",
+		"list[dict[str, object]]",
 		frappe.get_all(
 			"Item Price",
 			filters={
@@ -164,7 +164,7 @@ def send_stage_email(job: RebuildJob, service: RebuildService, stage: str) -> No
 		return
 	template = frappe.get_doc("Email Template", template_name)
 	sender = sender_of(service)
-	as_dict = cast("Callable[[], dict[str, Any]]", job.as_dict)
+	as_dict = cast("Callable[[], dict[str, object]]", job.as_dict)
 	context = {**as_dict(), "service_name": service.service_name, "quoted_price_text": price_text(job)}
 	format_email = cast("Callable[..., dict[str, str]]", template.get_formatted_email)
 	email = format_email(context, sender=sender)

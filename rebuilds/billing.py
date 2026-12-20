@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from importlib import import_module
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import frappe
 from frappe import _
@@ -26,9 +26,23 @@ from rebuilds import stages
 from rebuilds.util import alert, as_administrator
 
 if TYPE_CHECKING:
+	from typing import Protocol
+
+	from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import PurchaseInvoice
+	from erpnext.accounts.doctype.purchase_invoice_item.purchase_invoice_item import PurchaseInvoiceItem
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
+	from erpnext.accounts.doctype.sales_invoice_item.sales_invoice_item import SalesInvoiceItem
+	from frappe.contacts.doctype.contact.contact import Contact
 	from frappe.model.document import Document
 	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
 	from rebuilds.rebuilds.doctype.rebuild_service.rebuild_service import RebuildService
+
+	class PaymentReference(Protocol):
+		"""The Payment Entry Reference columns ``payment_entry_submitted`` reads."""
+
+		reference_doctype: str | None
+		reference_name: str | None
+
 
 CRM_MULTI_COMPANY = "crm_multi_company"
 DEFAULT_CUSTOMER_GROUP = "All Customer Groups"
@@ -39,7 +53,7 @@ def company_for(service: RebuildService, on: str) -> str:
 	"""The company that bills the service on a date: its CRM Business's company that day, else its own."""
 	if service.crm_business and CRM_MULTI_COMPANY in frappe.get_installed_apps():
 		business_company = cast(
-			"Callable[[str, Any], str | None]",
+			"Callable[[str, object], str | None]",
 			import_module("crm_multi_company.business").company_for,
 		)
 		company = business_company(service.crm_business, getdate(on))
@@ -110,10 +124,13 @@ def link_contact(job: RebuildJob, contact: str | None, customer: str) -> None:
 	if contact:
 		doc = frappe.get_doc("Contact", contact)
 	else:
-		doc = frappe.get_doc({"doctype": "Contact", "first_name": job.customer_name})
-		cast("Callable[..., None]", doc.add_email)(job.email, is_primary=True)
+		new_contact: Contact = cast(
+			"Contact", frappe.get_doc({"doctype": "Contact", "first_name": job.customer_name})
+		)
+		new_contact.add_email(job.email, is_primary=True)
 		if job.phone:
-			cast("Callable[..., None]", doc.add_phone)(job.phone, is_primary_phone=True)
+			new_contact.add_phone(job.phone, is_primary_phone=True)
+		doc = new_contact
 	doc.append("links", {"link_doctype": "Customer", "link_name": customer})
 	doc.save(ignore_permissions=True)
 
@@ -174,9 +191,12 @@ def make_payable(job: RebuildJob, service: RebuildService, company: str, on: str
 
 def finish(doc: Document, job: RebuildJob, service: RebuildService, what: str) -> Document:
 	"""Save the document with ERPNext filling it in, then submit it, or leave it a draft if anything is unpriced."""
-	cast("Callable[[], None]", doc.set_missing_values)()
+	bill: SalesInvoice | PurchaseInvoice = cast("SalesInvoice | PurchaseInvoice", doc)
+	bill.set_missing_values()
 	doc.insert(ignore_permissions=True)
-	items = cast("list[Any]", doc.get("items") or [])
+	items: list[SalesInvoiceItem | PurchaseInvoiceItem] = cast(
+		"list[SalesInvoiceItem | PurchaseInvoiceItem]", doc.get("items") or []
+	)
 	unpriced = [str(row.item_code) for row in items if not flt(row.rate)]
 	if unpriced:
 		alert(
@@ -196,7 +216,7 @@ def request_payment(job: RebuildJob, service: RebuildService, invoice: Document)
 		"Callable[..., Document]",
 		import_module("erpnext.accounts.doctype.payment_request.payment_request").make_payment_request,
 	)
-	args: dict[str, Any] = {
+	args: dict[str, object] = {
 		"dt": invoice.doctype,
 		"dn": invoice.name,
 		"recipient_id": job.email,
@@ -211,10 +231,10 @@ def request_payment(job: RebuildJob, service: RebuildService, invoice: Document)
 def payment_entry_submitted(doc: Document, method: str | None = None) -> None:
 	"""Move a job to Paid once a payment settles its invoice, however it was paid."""
 	del method
-	refs = cast("list[Any]", doc.get("references") or [])
+	refs = cast("list[PaymentReference]", doc.get("references") or [])
 	invoices = {str(row.reference_name) for row in refs if row.reference_doctype == "Sales Invoice"}
 	apply_workflow = cast(
-		"Callable[[Document, str], Any]",
+		"Callable[[Document, str], object]",
 		import_module("frappe.model.workflow").apply_workflow,
 	)
 	for invoice in invoices:

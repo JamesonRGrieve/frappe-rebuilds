@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
 
+from typing import cast
+
 import frappe
 from frappe.model.document import Document
 from frappe.utils import now_datetime
@@ -80,7 +82,7 @@ class RebuildJob(Document):
 		# subject and the title.
 		# Fetched here, not by fetch_from alone: frappe fetches before validate, and validate picks the tier.
 		self.tier_item_name = self.tier_item and frappe.db.get_value("Item", self.tier_item, "item_name")
-		service = frappe.db.get_value("Rebuild Service", self.service, "service_name")
+		service = cast("str | None", frappe.db.get_value("Rebuild Service", self.service, "service_name"))
 		# The job number leads: the list hides its clipped ID column, and customers quote the number.
 		self.title = TITLE_SEPARATOR.join(
 			part for part in (self.name, service, self.customer_name, jobs.subject(self)) if part
