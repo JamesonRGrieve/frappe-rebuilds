@@ -19,6 +19,8 @@ from frappe.utils import flt
 from rebuilds import billing, install, jobs, stages
 
 if TYPE_CHECKING:
+	from collections.abc import Callable
+
 	from frappe.core.doctype.docfield.docfield import DocField
 	from frappe.model.document import Document
 	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
@@ -72,10 +74,10 @@ class RebuildFixtures(ERPNextTestSuite):
 		self.price(self.rush, self.selling, RUSH_PRICE)
 		self.price(self.tier, self.buying, REBUILDER_CUT)
 		self.sender: str = self.email_account()
-		self.rebuilder: str = (
-			frappe.get_doc({"doctype": "Supplier", "supplier_name": unique("Rebuilder")})
-			.insert(ignore_permissions=True)
-			.name
+		self.rebuilder: str = name_of(
+			frappe.get_doc({"doctype": "Supplier", "supplier_name": unique("Rebuilder")}).insert(
+				ignore_permissions=True
+			)
 		)
 		reply = frappe.get_doc(
 			{
@@ -210,7 +212,7 @@ class RebuildFixtures(ERPNextTestSuite):
 
 	def queued_to(self, recipient: str, reference: str | None = None) -> list[str]:
 		filters = {"recipient": recipient}
-		parents = frappe.get_all("Email Queue Recipient", filters=filters, pluck="parent")
+		parents = cast("list[str]", frappe.get_all("Email Queue Recipient", filters=filters, pluck="parent"))
 		if reference:
 			parents = frappe.get_all(
 				"Email Queue", filters={"name": ["in", parents], "reference_name": reference}, pluck="name"
@@ -258,7 +260,7 @@ class TestRebuildJob(RebuildFixtures):
 		job = self.request()
 		self.assertEqual(job.title, f"{job.name} · {self.service.service_name} · Test Customer")
 		self.assertEqual(job.tier_item_name, frappe.db.get_value("Item", job.tier_item, "item_name"))
-		real_get_hooks = frappe.get_hooks
+		real_get_hooks: Callable[..., object] = cast("Callable[..., object]", frappe.get_hooks)
 
 		def get_hooks(hook: str | None = None, *args: object, **kwargs: object) -> object:
 			if hook == jobs.SUBJECT_HOOK:
@@ -274,17 +276,20 @@ class TestRebuildJob(RebuildFixtures):
 	def test_staff_keep_the_customer_they_pick_and_visitors_cannot_pick_one(self) -> None:
 		picked = billing.new_customer(self.request(email=f"{frappe.generate_hash(length=8)}@example.com"))
 		customers = frappe.db.count("Customer")
-		job = frappe.get_doc(
-			{
-				"doctype": "Rebuild Job",
-				"service": self.service.name,
-				"unit": "dcc",
-				"customer": picked,
-				"customer_name": "Test Customer",
-				"email": f"{frappe.generate_hash(length=8)}@example.com",
-				"country": OTHER_COUNTRY,
-			}
-		).insert()
+		job = cast(
+			"RebuildJob",
+			frappe.get_doc(
+				{
+					"doctype": "Rebuild Job",
+					"service": self.service.name,
+					"unit": "dcc",
+					"customer": picked,
+					"customer_name": "Test Customer",
+					"email": f"{frappe.generate_hash(length=8)}@example.com",
+					"country": OTHER_COUNTRY,
+				}
+			).insert(),
+		)
 		self.assertEqual(job.customer, picked)
 		self.assertEqual(frappe.db.count("Customer"), customers)
 		visitor = self.request(email=f"{frappe.generate_hash(length=8)}@example.com", customer=picked)
@@ -298,7 +303,7 @@ class TestRebuildJob(RebuildFixtures):
 		job.notes = "Called the customer."
 		job.save(ignore_permissions=True)
 		self.assertEqual(str(job.stage_since), "2020-01-01 00:00:00")
-		moved = self.move(job.name, stages.ACTION_RECEIVE)
+		moved = self.move(name_of(job), stages.ACTION_RECEIVE)
 		self.assertNotEqual(str(moved.stage_since)[:4], "2020")
 
 	def test_shipping_instructions_follow_the_country(self) -> None:
@@ -330,7 +335,7 @@ class TestRebuildJob(RebuildFixtures):
 		self.assertEqual(payable.supplier, self.rebuilder)
 		self.assertEqual(flt(payable.grand_total), REBUILDER_CUT)
 
-		payment = get_payment_entry("Sales Invoice", invoice.name)
+		payment = get_payment_entry("Sales Invoice", name_of(invoice))
 		payment.reference_no = job
 		payment.reference_date = invoice.posting_date
 		payment.insert()

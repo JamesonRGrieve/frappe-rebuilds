@@ -23,7 +23,7 @@ Hooks other apps may declare (each a list of dotted paths, called with the job):
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import frappe
 from frappe import _
@@ -72,7 +72,10 @@ def prepare(job: RebuildJob, service: RebuildService) -> None:
 def entered(job: RebuildJob, service: RebuildService, stage: str) -> None:
 	"""What a stage does for an own-stock job (run as the system user)."""
 	if stage == stages.RECEIVED:
-		job.db_set("out_entry", transfer(job, job.warehouse, service.refurb_warehouse, []).name)
+		job.db_set(
+			"out_entry",
+			transfer(job, cast("str", job.warehouse), cast("str", service.refurb_warehouse), []).name,
+		)
 	elif stage == stages.BILLING_STATE:
 		# A job enters each stage once (the Workflow has no way back), so neither exists yet.
 		if service.rebuilder:
@@ -81,7 +84,7 @@ def entered(job: RebuildJob, service: RebuildService, stage: str) -> None:
 		job.db_set("quality_inspection", inspection(job).name)
 	elif stage == stages.RETURNED_TO_STOCK:
 		costs = capitalised_costs(job) if job.approved_by else []
-		entry = transfer(job, service.refurb_warehouse, job.warehouse, costs)
+		entry = transfer(job, cast("str", service.refurb_warehouse), cast("str", job.warehouse), costs)
 		job.db_set({"return_entry": entry.name, "capitalised_cost": sum(flt(c["amount"]) for c in costs)})
 
 
@@ -158,7 +161,7 @@ def capitalised_costs(job: RebuildJob) -> list[Cost]:
 			Cost(
 				description=_("Rebuild {0}: {1}").format(job.name, row.item_name),
 				amount=flt(row.base_net_amount),
-				account=row.expense_account,
+				account=cast("str", row.expense_account),
 			)
 			for row in payable.items
 		]

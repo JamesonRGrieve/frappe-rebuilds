@@ -5,7 +5,7 @@ site, skipped where the CRM is absent, and a failure that never loses the reques
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 
 import frappe
@@ -21,6 +21,9 @@ from rebuilds.rebuilds.doctype.rebuild_job.test_rebuild_job import (
 	unique,
 )
 
+if TYPE_CHECKING:
+	from frappe.database.database import Row
+
 PUBLIC_SITE = "rebuilds.example.com"
 
 
@@ -30,7 +33,7 @@ def email_count() -> int:
 
 class TestRebuildFlow(RebuildFixtures):
 	@classmethod
-	def setUpClass(cls) -> None:
+	def setUpClass(_cls) -> None:
 		super().setUpClass()
 		# The site's own field that names the public site a lead came from (prod has it on CRM Lead). Adding a
 		# column is DDL, which commits, so it is made once here before any test writes.
@@ -83,8 +86,9 @@ class TestRebuildFlow(RebuildFixtures):
 		# Frappe CRM ships the Website lead source.
 		self.assertTrue(frappe.db.exists("CRM Lead Source", jobs.CRM_LEAD_SOURCE))
 		self.change_service(public_site=PUBLIC_SITE)
-		lead = frappe.db.get_value(
-			"CRM Lead", self.request().crm_lead, ["source", "public_site"], as_dict=True
+		lead: Row = cast(
+			"Row",
+			frappe.db.get_value("CRM Lead", self.request().crm_lead, ["source", "public_site"], as_dict=True),
 		)
 		self.assertEqual((lead.source, lead.public_site), (jobs.CRM_LEAD_SOURCE, PUBLIC_SITE))
 

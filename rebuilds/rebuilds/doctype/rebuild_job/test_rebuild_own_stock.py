@@ -5,7 +5,7 @@ hooked costs; a no-fix unit comes back at its old value; the other apps' hooks a
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
@@ -132,9 +132,9 @@ class TestRebuildOwnStock(RebuildFixtures):
 		)
 
 	@contextmanager
-	def hooks(self, **declared: list[str]) -> Iterator[None]:
+	def hooks(self, **declared: list[str]) -> Generator[None]:
 		"""Declare app hooks for the block, as another installed app's hooks.py would."""
-		real = frappe.get_hooks
+		real: Callable[..., object] = cast("Callable[..., object]", frappe.get_hooks)
 
 		def get_hooks(hook: str | None = None, *args: object, **kwargs: object) -> object:
 			if hook in declared:
@@ -215,7 +215,7 @@ class TestRebuildOwnStock(RebuildFixtures):
 		TARGETS.update(
 			item_code=self.unit,
 			warehouse=self.refurb,
-			account=frappe.get_cached_value("Company", self.company, "default_expense_account"),
+			account=cast("str", frappe.get_cached_value("Company", self.company, "default_expense_account")),
 		)
 		STAGES_SEEN.clear()
 		module = __name__
@@ -248,19 +248,22 @@ class TestRebuildOwnStock(RebuildFixtures):
 	def test_a_visitor_cannot_ask_for_own_stock(self) -> None:
 		frappe.set_user("Guest")
 		try:
-			job = frappe.get_doc(
-				{
-					"doctype": "Rebuild Job",
-					"service": self.service.name,
-					"source": stages.OWN_STOCK,
-					"unit": "dcc",
-					"customer_name": "Test Customer",
-					"email": "own-stock-visitor@example.com",
-					"country": "Canada",
-					"item_code": self.unit,
-					"warehouse": self.stock,
-				}
-			).insert(ignore_permissions=True)
+			job = cast(
+				"RebuildJob",
+				frappe.get_doc(
+					{
+						"doctype": "Rebuild Job",
+						"service": self.service.name,
+						"source": stages.OWN_STOCK,
+						"unit": "dcc",
+						"customer_name": "Test Customer",
+						"email": "own-stock-visitor@example.com",
+						"country": "Canada",
+						"item_code": self.unit,
+						"warehouse": self.stock,
+					}
+				).insert(ignore_permissions=True),
+			)
 		finally:
 			frappe.set_user("Administrator")
 		self.assertEqual(job.source, stages.CUSTOMER)

@@ -15,8 +15,6 @@ person enters the price; nothing is ever billed at zero. Settling the invoice mo
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from importlib import import_module
 from typing import TYPE_CHECKING, cast
 
 import frappe
@@ -28,6 +26,7 @@ from rebuilds.util import alert, as_administrator
 if TYPE_CHECKING:
 	from typing import Protocol
 
+	from erpnext.accounts.doctype.payment_request.payment_request import PaymentRequest
 	from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import PurchaseInvoice
 	from erpnext.accounts.doctype.purchase_invoice_item.purchase_invoice_item import PurchaseInvoiceItem
 	from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
@@ -52,10 +51,8 @@ DEFAULT_TERRITORY = "All Territories"
 def company_for(service: RebuildService, on: str) -> str:
 	"""The company that bills the service on a date: its CRM Business's company that day, else its own."""
 	if service.crm_business and CRM_MULTI_COMPANY in frappe.get_installed_apps():
-		business_company = cast(
-			"Callable[[str, object], str | None]",
-			import_module("crm_multi_company.business").company_for,
-		)
+		from crm_multi_company.business import company_for as business_company
+
 		company = business_company(service.crm_business, getdate(on))
 		if company:
 			return company
@@ -127,7 +124,7 @@ def link_contact(job: RebuildJob, contact: str | None, customer: str) -> None:
 		new_contact: Contact = cast(
 			"Contact", frappe.get_doc({"doctype": "Contact", "first_name": job.customer_name})
 		)
-		new_contact.add_email(job.email, is_primary=True)
+		new_contact.add_email(cast("str", job.email), is_primary=True)
 		if job.phone:
 			new_contact.add_phone(job.phone, is_primary_phone=True)
 		doc = new_contact
@@ -212,10 +209,8 @@ def finish(doc: Document, job: RebuildJob, service: RebuildService, what: str) -
 
 
 def request_payment(job: RebuildJob, service: RebuildService, invoice: Document) -> Document:
-	make_payment_request = cast(
-		"Callable[..., Document]",
-		import_module("erpnext.accounts.doctype.payment_request.payment_request").make_payment_request,
-	)
+	from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
+
 	args: dict[str, object] = {
 		"dt": invoice.doctype,
 		"dn": invoice.name,
@@ -225,7 +220,8 @@ def request_payment(job: RebuildJob, service: RebuildService, invoice: Document)
 	}
 	if service.payment_gateway_account:
 		args["payment_gateway_account"] = service.payment_gateway_account
-	return make_payment_request(**args)
+	request: PaymentRequest = cast("PaymentRequest", make_payment_request(**args))
+	return request
 
 
 def payment_entry_submitted(doc: Document, method: str | None = None) -> None:
@@ -233,10 +229,8 @@ def payment_entry_submitted(doc: Document, method: str | None = None) -> None:
 	del method
 	refs = cast("list[PaymentReference]", doc.get("references") or [])
 	invoices = {str(row.reference_name) for row in refs if row.reference_doctype == "Sales Invoice"}
-	apply_workflow = cast(
-		"Callable[[Document, str], object]",
-		import_module("frappe.model.workflow").apply_workflow,
-	)
+	from frappe.model.workflow import apply_workflow
+
 	for invoice in invoices:
 		job = cast(
 			"str | None",

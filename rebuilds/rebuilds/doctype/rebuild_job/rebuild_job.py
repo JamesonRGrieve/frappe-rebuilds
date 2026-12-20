@@ -81,7 +81,9 @@ class RebuildJob(Document):
 		# After every validate hook, so what another app fills on validate (a decoded VIN's year) is in the
 		# subject and the title.
 		# Fetched here, not by fetch_from alone: frappe fetches before validate, and validate picks the tier.
-		self.tier_item_name = self.tier_item and frappe.db.get_value("Item", self.tier_item, "item_name")
+		self.tier_item_name = cast(
+			"str | None", self.tier_item and frappe.db.get_value("Item", self.tier_item, "item_name")
+		)
 		service = cast("str | None", frappe.db.get_value("Rebuild Service", self.service, "service_name"))
 		# The job number leads: the list hides its clipped ID column, and customers quote the number.
 		self.title = TITLE_SEPARATOR.join(
