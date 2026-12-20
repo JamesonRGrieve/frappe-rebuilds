@@ -19,6 +19,7 @@ from frappe.utils import flt
 from rebuilds import billing, install, jobs, stages
 
 if TYPE_CHECKING:
+	from frappe.model.document import Document
 	from rebuilds.rebuilds.doctype.rebuild_job.rebuild_job import RebuildJob
 	from rebuilds.rebuilds.doctype.rebuild_service.rebuild_service import RebuildService
 
@@ -38,6 +39,11 @@ ELSEWHERE_TEXT = "Ship by courier and mark it as a repair return."
 
 def unique(prefix: str) -> str:
 	return f"{prefix} {frappe.generate_hash(length=6)}"
+
+
+def name_of(doc: Document) -> str:
+	"""A saved document's name, which the stubs type as optional."""
+	return cast("str", doc.name)
 
 
 def subject_1970(job: RebuildJob) -> str:
@@ -224,7 +230,7 @@ class TestRebuildJob(RebuildFixtures):
 			self.assertEqual(tuple(options), stages.STATES, doctype)
 
 	def test_workflow_is_installed_from_the_stage_table(self) -> None:
-		workflow = frappe.get_doc("Workflow", install.WORKFLOW)
+		workflow = frappe.get_doc("Workflow", cast("str", install.WORKFLOW))
 		self.assertEqual(workflow.workflow_state_field, install.STATE_FIELD)
 		self.assertEqual(
 			{(t.state, t.action, t.next_state, t.condition or None) for t in workflow.transitions},
@@ -307,7 +313,7 @@ class TestRebuildJob(RebuildFixtures):
 			self.request(unit="Turbo")
 
 	def test_passed_unit_is_billed_paid_and_shipped(self) -> None:
-		job = self.request().name
+		job = name_of(self.request())
 		self.move(job, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_HAND_OFF)
 		doc = self.move(job, stages.ACTION_RECEIVE_BACK)
 		doc.border_fees = BORDER_FEES
@@ -315,15 +321,15 @@ class TestRebuildJob(RebuildFixtures):
 		doc.save()
 		doc = self.move(job, stages.ACTION_PASS)
 
-		invoice = frappe.get_doc("Sales Invoice", doc.sales_invoice)
+		invoice = frappe.get_doc("Sales Invoice", cast("str", doc.sales_invoice))
 		self.assertEqual(invoice.docstatus, 1)
 		self.assertEqual(invoice.customer, doc.customer)
 		self.assertEqual(flt(invoice.grand_total), TIER_PRICE + RUSH_PRICE + BORDER_FEES - CORE_CREDIT)
-		request = frappe.get_doc("Payment Request", doc.payment_request)
+		request = frappe.get_doc("Payment Request", cast("str", doc.payment_request))
 		self.assertEqual(request.docstatus, 1)
 		self.assertEqual(request.reference_name, invoice.name)
 		self.assertEqual(request.email_to, CUSTOMER_EMAIL)
-		payable = frappe.get_doc("Purchase Invoice", doc.purchase_invoice)
+		payable = frappe.get_doc("Purchase Invoice", cast("str", doc.purchase_invoice))
 		self.assertEqual(payable.docstatus, 1)
 		self.assertEqual(payable.supplier, self.rebuilder)
 		self.assertEqual(flt(payable.grand_total), REBUILDER_CUT)
@@ -338,7 +344,7 @@ class TestRebuildJob(RebuildFixtures):
 		self.assertEqual(self.move(job, stages.ACTION_SHIP).status, stages.SHIPPED)
 
 	def test_no_fix_unit_bills_nothing(self) -> None:
-		job = self.request().name
+		job = name_of(self.request())
 		self.move(job, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_HAND_OFF)
 		doc = self.move(job, stages.ACTION_RECEIVE_BACK, stages.ACTION_NO_FIX, stages.ACTION_SHIP)
 		self.assertEqual(doc.status, stages.SHIPPED)
@@ -347,7 +353,7 @@ class TestRebuildJob(RebuildFixtures):
 		self.assertFalse(frappe.db.exists("Purchase Invoice", {"bill_no": job}))
 
 	def test_unpriced_payable_is_left_as_a_draft(self) -> None:
-		job = self.request(unit="ECS", rush=0).name
+		job = name_of(self.request(unit="ECS", rush=0))
 		self.move(job, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_HAND_OFF)
 		doc = self.move(job, stages.ACTION_RECEIVE_BACK, stages.ACTION_PASS)
 		self.assertEqual(frappe.db.get_value("Sales Invoice", doc.sales_invoice, "docstatus"), 1)

@@ -5,6 +5,7 @@ site, skipped where the CRM is absent, and a failure that never loses the reques
 
 from __future__ import annotations
 
+from typing import cast
 from unittest.mock import patch
 
 import frappe
@@ -16,6 +17,7 @@ from rebuilds.rebuilds.doctype.rebuild_job.test_rebuild_job import (
 	ALERT_EMAIL,
 	TIER_PRICE,
 	RebuildFixtures,
+	name_of,
 	unique,
 )
 
@@ -53,7 +55,7 @@ class TestRebuildFlow(RebuildFixtures):
 		self.assertEqual(jobs.price_text(job), "")
 		self.assertEqual(len(self.queued_to(ALERT_EMAIL)), alerts + 1)
 
-		doc = self.to_post_tested(job.name)
+		doc = self.to_post_tested(name_of(job))
 		self.assertEqual(frappe.db.get_value("Sales Invoice", doc.sales_invoice, "docstatus"), 0)
 		self.assertIsNone(doc.payment_request)
 		self.assertEqual(frappe.db.get_value("Purchase Invoice", doc.purchase_invoice, "docstatus"), 0)
@@ -63,8 +65,8 @@ class TestRebuildFlow(RebuildFixtures):
 		job = self.request(rush=1)
 		self.assertEqual(flt(job.quoted_price), TIER_PRICE)
 		frappe.db.set_value("Rebuild Job", job.name, "border_fees", 40)
-		doc = self.to_post_tested(job.name)
-		invoice = frappe.get_doc("Sales Invoice", doc.sales_invoice)
+		doc = self.to_post_tested(name_of(job))
+		invoice = frappe.get_doc("Sales Invoice", cast("str", doc.sales_invoice))
 		self.assertEqual([row.item_code for row in invoice.items], [self.tier])
 		self.assertEqual(flt(invoice.grand_total), TIER_PRICE)
 		self.assertIsNone(doc.purchase_invoice)

@@ -18,6 +18,7 @@ from rebuilds.rebuilds.doctype.rebuild_job.test_rebuild_job import (
 	ALERT_EMAIL,
 	REBUILDER_CUT,
 	RebuildFixtures,
+	name_of,
 	unique,
 )
 
@@ -118,7 +119,7 @@ class TestRebuildOwnStock(RebuildFixtures):
 		return cast("RebuildJob", job)
 
 	def accept_inspection(self, job: RebuildJob) -> None:
-		inspection = frappe.get_doc("Quality Inspection", job.quality_inspection)
+		inspection = frappe.get_doc("Quality Inspection", cast("str", job.quality_inspection))
 		inspection.status = "Accepted"
 		inspection.submit()
 
@@ -154,27 +155,27 @@ class TestRebuildOwnStock(RebuildFixtures):
 		self.assertEqual(flt(job.capitalised_cost), 0)
 		self.assertTrue(self.queued_to(ALERT_EMAIL))
 
-		job = self.to_post_tested(job.name)
+		job = self.to_post_tested(name_of(job))
 		self.assertEqual(frappe.db.get_value("Stock Entry", job.out_entry, "docstatus"), 1)
 		self.assertEqual(frappe.db.get_value("Serial No", serial_no, "warehouse"), self.refurb)
 		self.assertIsNone(job.sales_invoice)
 		self.assertEqual(frappe.db.get_value("Purchase Invoice", job.purchase_invoice, "docstatus"), 1)
-		inspection = frappe.get_doc("Quality Inspection", job.quality_inspection)
+		inspection = frappe.get_doc("Quality Inspection", cast("str", job.quality_inspection))
 		self.assertEqual((inspection.reference_name, inspection.docstatus), (job.out_entry, 0))
 		with self.assertRaises(WorkflowTransitionError):
-			self.move(job.name, stages.ACTION_MARK_PAID)
+			self.move(name_of(job), stages.ACTION_MARK_PAID)
 		with self.assertRaisesRegex(frappe.ValidationError, "Accepted"):
-			self.move(job.name, stages.ACTION_APPROVE)
+			self.move(name_of(job), stages.ACTION_APPROVE)
 
 		self.accept_inspection(job)
-		job = self.move(job.name, stages.ACTION_APPROVE, stages.ACTION_RETURN_TO_STOCK)
+		job = self.move(name_of(job), stages.ACTION_APPROVE, stages.ACTION_RETURN_TO_STOCK)
 		self.assertEqual((job.status, job.approved_by), (stages.RETURNED_TO_STOCK, "Administrator"))
 		self.assertEqual(flt(job.capitalised_cost), REBUILDER_CUT)
 		self.assertEqual(self.returned_value(job), UNIT_VALUE + REBUILDER_CUT)
 		self.assertEqual(frappe.db.get_value("Serial No", serial_no, "warehouse"), self.stock)
 
 	def test_only_the_approver_role_approves(self) -> None:
-		job = self.to_post_tested(self.own_job().name)
+		job = self.to_post_tested(name_of(self.own_job()))
 		self.accept_inspection(job)
 		user = frappe.get_doc(
 			{
@@ -185,29 +186,29 @@ class TestRebuildOwnStock(RebuildFixtures):
 				"roles": [{"role": "Rebuilds Manager"}],
 			}
 		).insert(ignore_permissions=True)
-		frappe.set_user(user.name)
+		frappe.set_user(name_of(user))
 		try:
 			with self.assertRaisesRegex(frappe.ValidationError, own_stock.DEFAULT_APPROVER_ROLE):
 				apply_workflow(frappe.get_doc("Rebuild Job", job.name), stages.ACTION_APPROVE)
 		finally:
 			frappe.set_user("Administrator")
-		self.assertEqual(self.move(job.name, stages.ACTION_APPROVE).status, stages.APPROVED)
+		self.assertEqual(self.move(name_of(job), stages.ACTION_APPROVE).status, stages.APPROVED)
 
 	def test_an_unsubmitted_payable_blocks_approval(self) -> None:
 		# Tier 3 has no buying price, so the rebuilder's payable is left a draft for a person to price.
-		job = self.to_post_tested(self.own_job(unit="ecs").name)
+		job = self.to_post_tested(name_of(self.own_job(unit="ecs")))
 		self.assertEqual(frappe.db.get_value("Purchase Invoice", job.purchase_invoice, "docstatus"), 0)
 		self.accept_inspection(job)
 		with self.assertRaisesRegex(frappe.ValidationError, "Purchase Invoice"):
-			self.move(job.name, stages.ACTION_APPROVE)
+			self.move(name_of(job), stages.ACTION_APPROVE)
 
 	def test_a_no_fix_unit_returns_at_its_old_value(self) -> None:
 		job = self.move(
-			self.own_job().name, stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_NO_FIX
+			name_of(self.own_job()), stages.ACTION_RECEIVE, stages.ACTION_PRE_TEST, stages.ACTION_NO_FIX
 		)
 		with self.assertRaises(WorkflowTransitionError):
-			self.move(job.name, stages.ACTION_SHIP)
-		job = self.move(job.name, stages.ACTION_RETURN_TO_STOCK)
+			self.move(name_of(job), stages.ACTION_SHIP)
+		job = self.move(name_of(job), stages.ACTION_RETURN_TO_STOCK)
 		self.assertEqual((job.status, flt(job.capitalised_cost)), (stages.RETURNED_TO_STOCK, 0))
 		self.assertEqual(self.returned_value(job), UNIT_VALUE)
 
@@ -229,10 +230,10 @@ class TestRebuildOwnStock(RebuildFixtures):
 		):
 			job = self.own_job(item_code=None)
 			self.assertEqual((job.item_code, job.warehouse), (self.unit, self.stock))
-			job = self.to_post_tested(job.name)
+			job = self.to_post_tested(name_of(job))
 			self.assertIsNone(job.purchase_invoice)
 			self.accept_inspection(job)
-			job = self.move(job.name, stages.ACTION_APPROVE, stages.ACTION_RETURN_TO_STOCK)
+			job = self.move(name_of(job), stages.ACTION_APPROVE, stages.ACTION_RETURN_TO_STOCK)
 		self.assertEqual(flt(job.capitalised_cost), PARTS_COST)
 		self.assertEqual(self.returned_value(job), UNIT_VALUE + PARTS_COST)
 		self.assertEqual(STAGES_SEEN[0], stages.RECEIVED)

@@ -10,7 +10,7 @@ from unittest.mock import patch
 import frappe
 from frappe.utils import nowdate
 from rebuilds import billing, stages
-from rebuilds.rebuilds.doctype.rebuild_job.test_rebuild_job import RebuildFixtures, unique
+from rebuilds.rebuilds.doctype.rebuild_job.test_rebuild_job import RebuildFixtures, name_of, unique
 
 PAST = "2020-01-01"
 
@@ -38,7 +38,7 @@ class TestRebuildBilling(RebuildFixtures):
 		self.assertEqual(billing.company_for(self.service, nowdate()), self.company)
 
 	def test_a_job_is_billed_once(self) -> None:
-		doc = self.to_post_tested(self.request().name)
+		doc = self.to_post_tested(name_of(self.request()))
 		billed = (doc.customer, doc.sales_invoice, doc.payment_request, doc.purchase_invoice)
 		billing.bill(doc, self.service)
 		doc.reload()
@@ -87,7 +87,7 @@ class TestRebuildBilling(RebuildFixtures):
 		self.assertEqual(make.call_args.kwargs["payment_gateway_account"], "Rebuilds Gateway")
 
 	def test_payments_that_dont_settle_a_billed_job_leave_it(self) -> None:
-		doc = self.to_post_tested(self.request().name)
+		doc = self.to_post_tested(name_of(self.request()))
 		billing.payment_entry_submitted(
 			frappe._dict(
 				references=[
