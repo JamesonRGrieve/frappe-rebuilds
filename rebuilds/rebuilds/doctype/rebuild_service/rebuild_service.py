@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import frappe
 from frappe import _
@@ -74,4 +74,4 @@ class RebuildService(Document):
 		return [row.email.strip() for row in self.alert_emails]
 
 	def price_list_currency(self) -> str:
-		return frappe.db.get_value("Price List", self.selling_price_list, "currency")
+		return cast("str", frappe.db.get_value("Price List", self.selling_price_list, "currency"))

@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import frappe
 
@@ -16,7 +16,7 @@ SYSTEM_USER = "Administrator"
 
 
 @contextmanager
-def as_administrator() -> Iterator[None]:
+def as_administrator() -> Generator[None]:
 	"""Write ERPNext documents as the system user.
 
 	A request arrives as Guest and a payment may settle as the gateway's user; ERPNext checks permissions
@@ -34,7 +34,7 @@ def as_administrator() -> Iterator[None]:
 def sender_of(service: RebuildService) -> str | None:
 	if not service.email_account:
 		return None
-	return frappe.db.get_value("Email Account", service.email_account, "email_id")
+	return cast("str | None", frappe.db.get_value("Email Account", service.email_account, "email_id"))
 
 
 def alert(service: RebuildService, subject: str, message: str) -> None:
