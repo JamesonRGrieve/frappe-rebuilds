@@ -7,28 +7,29 @@ app_publisher = "Zephyrex Technologies Limited"
 app_description = "Rebuild jobs for Frappe/ERPNext: request form, instant reply, stage workflow, rebuilder payable, invoice and payment link"
 app_email = "info@zephyrex.ca"
 app_license = "AGPL-3.0-or-later"
-app_version = _version
+app_version: str = _version
 
-required_apps = ["frappe", "erpnext"]
+# The type is a comment because bench reads this line as text: it needs `required_apps = [`.
+required_apps = ["frappe", "erpnext"]  # type: list[str]
 
 # Developer-mode saves of a DocType write its fields into the controller's TYPE_CHECKING block.
 export_python_type_annotations = True
 
 # The links from Warranty Claim and Timesheet Detail back to the job ship as fixtures, so every migrate converges
 # them; they carry the app's module, which is what uninstall removes them by.
-fixtures = [{"dt": "Custom Field", "filters": [["module", "=", "Rebuilds"]]}]
+fixtures: list[dict[str, object]] = [{"dt": "Custom Field", "filters": [["module", "=", "Rebuilds"]]}]
 
 after_install = "rebuilds.install.after_install"
 after_migrate = "rebuilds.install.after_migrate"
 
-doc_events = {
+doc_events: dict[str, dict[str, str]] = {
 	"Payment Entry": {
 		"on_submit": "rebuilds.billing.payment_entry_submitted",
 	},
 }
 
 # work_evidence (job photos and videos) captures against a Rebuild Job when it is installed; inert otherwise.
-we_capture_targets = [
+we_capture_targets: list[dict[str, str]] = [
 	{
 		"doctype": "Rebuild Job",
 		"customer_field": "customer",
