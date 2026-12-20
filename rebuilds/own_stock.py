@@ -64,7 +64,7 @@ def prepare(job: RebuildJob, service: RebuildService) -> None:
 			break
 	if frappe.db.get_value("Item", job.item_code, "has_serial_no") and not job.serial_no:
 		frappe.throw(_("{0} is tracked by serial number; pick the unit's Serial No.").format(job.item_code))
-	job.quoted_price = None
+	job.set("quoted_price", None)
 	job.shipping_instructions = None
 	job.customer = None
 

@@ -100,7 +100,7 @@ def prepare_request(job: RebuildJob) -> None:
 	if own_stock.is_own_stock(job):
 		own_stock.prepare(job, service)
 	else:
-		job.quoted_price = quote(service, row.item, bool(job.rush))
+		job.set("quoted_price", quote(service, row.item, bool(job.rush)))
 		job.shipping_instructions = service.instructions_for(job.country)
 
 
